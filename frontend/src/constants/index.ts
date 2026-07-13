@@ -1,12 +1,12 @@
-// Adresse de la VotingFactory sur le réseau local (hardhat, chainId 31337),
-// déployée via Ignition (VotingFactoryModule). L'implémentation Voting que les
-// clones délèguent : 0xf3ee3c4ec25e8414838567818a30c90c7d62f834
-export const factoryAddress = "0x4A679253410272dd5232B3Ff7cF5dbB88f295319" as const;
+// Adresse de la VotingFactory sur Sepolia (chainId 11155111), déployée via
+// Ignition (VotingFactoryModule). L'implémentation Voting que les clones
+// délèguent : 0x06a7d26b7eb92982db2f795a9a063b4eccb32d36
+export const factoryAddress = "0x38b06dFefFE69d064C602D028e00cDb5406b27f8" as const;
 
 // Bloc de déploiement de la factory (reçu du tx de création, journal Ignition) :
 // borne basse des getLogs sur VotingCreated. Chaque vote individuel tient son
 // propre deploymentBlock du blockNumber de son log VotingCreated.
-export const factoryDeploymentBlock = BigInt(31);
+export const factoryDeploymentBlock = BigInt(11264077);
 
 // ABI de la factory (clones EIP-1167) — copié depuis
 // backend/artifacts/contracts/VotingFactory.sol/VotingFactory.json.

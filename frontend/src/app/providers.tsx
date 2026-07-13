@@ -4,7 +4,7 @@ import { WagmiProvider } from 'wagmi'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createAppKit } from '@reown/appkit/react'
 import { wagmiAdapter, networks, projectId } from '@/config'
-import { hardhat } from '@reown/appkit/networks'
+import { sepolia } from '@reown/appkit/networks'
 
 const queryClient = new QueryClient()
 
@@ -18,7 +18,7 @@ createAppKit({
     url: 'http://localhost:3000',
     icons: ['http://localhost:3000/favicon.ico'],
   },
-  defaultNetwork: hardhat,
+  defaultNetwork: sepolia,
 })
 
 export default function Providers({ children }: { children: React.ReactNode }) {

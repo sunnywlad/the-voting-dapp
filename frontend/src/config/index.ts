@@ -11,7 +11,7 @@ if (!rawProjectId) {
 }
 export const projectId: string = rawProjectId
 
-export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [hardhat, sepolia]
+export const networks: [AppKitNetwork, ...AppKitNetwork[]] = [sepolia, hardhat]
 
 //Set up the Wagmi Adapter (Config)
 export const wagmiAdapter = new WagmiAdapter({
