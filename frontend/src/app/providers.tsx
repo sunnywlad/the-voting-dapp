@@ -15,8 +15,8 @@ createAppKit({
   metadata: {
     name: 'Voting Projet3',
     description: 'dApp de Vote',
-    url: 'http://localhost:3000',
-    icons: ['http://localhost:3000/favicon.ico'],
+    url: 'https://the-voting-dapp.vercel.app',
+    icons: ['https://the-voting-dapp.vercel.app/favicon.ico'],
   },
   defaultNetwork: sepolia,
 })
