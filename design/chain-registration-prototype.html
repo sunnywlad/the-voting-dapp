@@ -1,0 +1,632 @@
+<title>Chaîne d'inscription — phase 0</title>
+<style>
+  :root {
+    --ground: oklch(0.978 0.010 213);
+    --panel: #ffffff;
+    --ink: #16283a;
+    --ink-muted: #5c7186;
+    --azur: #2f7fe0;
+    --azur-deep: #1a5cb0;
+    --turquoise: #17b8ad;
+    --turquoise-deep: #0d8a82;
+    --cyan: #61EFF2;
+    --electric: #3aa2ff;      /* bleu électrique clair — les électeurs */
+    --line: #d8e4ee;
+  }
+  html, body { background: var(--ground); color: var(--ink); }
+  body {
+    font-family: "Libre Baskerville", Georgia, "Times New Roman", serif;
+    margin: 0; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { width: min(1040px, 94vw); padding: 30px 0 8px; }
+  h1 { font-size: 1.1rem; font-weight: 700; margin: 0 0 6px; letter-spacing: .01em; }
+  header p { margin: 0; color: var(--ink-muted); font-size: .82rem; line-height: 1.5; max-width: 72ch; }
+
+  .controls {
+    width: min(1040px, 94vw);
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 16px 0 12px;
+  }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    font: inherit; font-size: .76rem; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--azur); }
+  .btn[aria-pressed="true"] { background: var(--azur); border-color: var(--azur); color: #fff; }
+  .btn:focus-visible, input:focus-visible, .voter:focus-visible { outline: 2px solid var(--turquoise); outline-offset: 2px; }
+  label.slider { display: flex; align-items: center; gap: 7px; font-size: .74rem; color: var(--ink-muted); }
+  label.slider span { font-variant-numeric: tabular-nums; min-width: 3.4em; }
+  input[type="range"] { accent-color: var(--azur); width: 104px; }
+
+  .stage-wrap { position: relative; width: min(1040px, 94vw); }
+  svg.stage {
+    width: 100%; aspect-ratio: 5 / 3.4; display: block;
+    background: var(--panel);
+    border: 1px solid var(--line); border-radius: 18px;
+  }
+  .voter { cursor: pointer; }
+  .voter:focus-visible { outline: none; }
+  .count { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--azur-deep); }
+
+  .popover {
+    position: absolute; max-width: 300px;
+    background: var(--panel); border: 1px solid var(--azur);
+    border-radius: 10px; padding: 12px 14px; font-size: .78rem;
+    box-shadow: 0 10px 34px rgba(22, 40, 58, .16); pointer-events: none;
+  }
+  .popover .eyebrow { color: var(--ink-muted); font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; }
+  .popover .addr {
+    margin: 5px 0 7px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: .78rem; color: var(--azur-deep); word-break: break-all; line-height: 1.35;
+  }
+  .popover .msg { color: var(--ink); line-height: 1.4; font-style: italic; }
+  .popover .msg.empty { color: var(--ink-muted); font-style: normal; }
+  .popover ul { margin: 6px 0 0; padding-left: 16px; color: var(--ink-muted); line-height: 1.5; }
+  .popover ul li { font-family: ui-monospace, Menlo, monospace; font-size: .72rem; }
+  .hidden { display: none; }
+
+  footer { width: min(1040px, 94vw); padding: 12px 0 36px; color: var(--ink-muted); font-size: .74rem; line-height: 1.55; }
+  footer b { color: var(--ink); font-weight: 700; }
+  #status { padding-bottom: 4px; }
+</style>
+
+<header>
+  <h1>Chaîne d'inscription — phase 0</h1>
+  <p>Des adresses inconnues demandent à devenir électeurs ; le propriétaire les accepte ; les acceptées
+     patientent dans le bloc en formation, en haut à gauche, jusqu'à ce qu'il soit scellé. Un bloc scellé
+     est une grappe d'électeurs, et la chaîne se déroule vers le passé. Les blocs sans inscription
+     n'existent pas ici. Données factices, aucune blockchain.</p>
+</header>
+
+<div class="controls">
+  <button class="btn" id="askBtn">Demander l'inscription</button>
+  <button class="btn" id="acceptBtn">Accepter</button>
+  <button class="btn" id="autoBtn" aria-pressed="true">Auto : on</button>
+  <button class="btn" id="resetBtn">Vider la chaîne</button>
+  <label class="slider">Cadence des blocs
+    <input type="range" id="blockRange" min="2" max="24" step="1" value="12">
+    <span id="blockLabel">12 s</span>
+  </label>
+  <label class="slider">Vitesse du reflet
+    <input type="range" id="pulseRange" min="0.5" max="6" step="0.1" value="5">
+    <span id="pulseLabel">5 s</span>
+  </label>
+  <label class="slider">Rareté du reflet
+    <input type="range" id="rarityRange" min="0.5" max="14" step="0.5" value="2">
+    <span id="rarityLabel">2 s</span>
+  </label>
+  <label class="slider">Blocs visibles
+    <input type="range" id="windowRange" min="4" max="18" step="1" value="14">
+    <span id="windowLabel">14</span>
+  </label>
+  <label class="slider">Dispersion
+    <input type="range" id="jitterRange" min="0" max="130" step="1" value="70">
+    <span id="jitterLabel">70 px</span>
+  </label>
+  <label class="slider">Dégagement
+    <input type="range" id="linkGapRange" min="6" max="46" step="1" value="11">
+    <span id="linkGapLabel">11 px</span>
+  </label>
+  <label class="slider">Rayon des points
+    <input type="range" id="dotRange" min="2" max="8" step="0.5" value="5.5">
+    <span id="dotLabel">5.5 px</span>
+  </label>
+  <label class="slider">Écart dans la grappe
+    <input type="range" id="gapRange" min="9" max="26" step="1" value="13">
+    <span id="gapLabel">13 px</span>
+  </label>
+  <label class="slider">Largeur du canal
+    <input type="range" id="pipeRange" min="3" max="16" step="0.5" value="8">
+    <span id="pipeLabel">8 px</span>
+  </label>
+</div>
+
+<div class="stage-wrap">
+  <svg class="stage" id="stage" viewBox="0 0 1000 680" role="img"
+       aria-label="Chaîne des blocs d'enregistrement des électeurs">
+    <defs>
+      <filter id="dotGlow" x="-160%" y="-160%" width="420%" height="420%">
+        <feGaussianBlur stdDeviation="3.5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="pulseGlow" x="-300%" y="-300%" width="700%" height="700%">
+        <feGaussianBlur stdDeviation="4" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <radialGradient id="voterGrad">
+        <stop offset="0%" stop-color="#eafcff"/>
+        <stop offset="45%" stop-color="var(--cyan)"/>
+        <stop offset="100%" stop-color="var(--electric)"/>
+      </radialGradient>
+      <radialGradient id="sparkGrad">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="30%" stop-color="var(--cyan)"/>
+        <stop offset="70%" stop-color="var(--turquoise)" stop-opacity=".55"/>
+        <stop offset="100%" stop-color="var(--turquoise)" stop-opacity="0"/>
+      </radialGradient>
+      <!-- le halo déborde du canal : il colore l'air autour de la sphère -->
+      <radialGradient id="haloGrad">
+        <stop offset="0%" stop-color="var(--cyan)" stop-opacity=".55"/>
+        <stop offset="45%" stop-color="var(--turquoise)" stop-opacity=".3"/>
+        <stop offset="100%" stop-color="var(--turquoise)" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <!-- un lien = deux bordures fines et parallèles, ouvertes aux deux bouts ;
+         entre elles, rien : c'est le canal où glisse la lumière -->
+    <g id="rails"></g>
+    <g id="pulses"></g>
+    <g id="forming"></g>
+    <g id="voters"></g>
+    <g id="counts"></g>
+    <g id="queue"></g>
+  </svg>
+  <div class="popover hidden" id="popover"></div>
+</div>
+
+<footer>
+  <div id="status" aria-live="polite"></div>
+  <div>Prototype jetable : juge la cadence, la rareté des reflets, l'occupation de l'espace et la lisibilité
+  des grappes. Le mouvement s'éteint si ton système demande une animation réduite. <b>Réserve :</b> la CSP
+  interdit les polices distantes, le texte tombe donc sur Georgia ; Libre Baskerville sera chargée au
+  portage React.</div>
+</footer>
+
+<script>
+(() => {
+  const SVG = "http://www.w3.org/2000/svg";
+  const stage = document.getElementById("stage");
+  const railsG = document.getElementById("rails");
+  const pulsesG = document.getElementById("pulses");
+  const formingG = document.getElementById("forming");
+  const votersG = document.getElementById("voters");
+  const countsG = document.getElementById("counts");
+  const queueG = document.getElementById("queue");
+  const popover = document.getElementById("popover");
+  const statusEl = document.getElementById("status");
+
+  const W = 1000, H = 680;
+  const PAD_X = 130, PAD_TOP = 90, PAD_BOTTOM = 190;   // la file des demandes occupe le bas
+  const QUEUE_Y = 620;
+  const COLS = 4;                       // le serpentin des blocs : 4 colonnes
+  const MAX_ROWS = 5, MAX_COLS = 2;     // la grappe : 2 colonnes, 5 lignes
+  const AGG = MAX_ROWS * MAX_COLS;      // au-delà de 10, on agrège
+  const RAIL_W = 0.9;                   // bordure du canal : un filet, rien de plus
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // réglages arrêtés le 14 juillet, après passage aux curseurs
+  let blockMs = 12000, pulseMs = 5000, rarityMs = 2000, windowSize = 14;
+  let jitter = 70, dotR = 5.5, clusterGap = 13, pipeW = 8, linkGap = 11;
+  let auto = true;
+
+  const MESSAGES = [
+    "Copropriétaire du lot 12, bâtiment A.",
+    "Locataire depuis 2019, mandaté par le syndic.",
+    "", "",
+    "Je représente l'indivision Marchand.",
+    "Nouveau propriétaire, acte du 3 mars.",
+    "",
+    "Membre du conseil syndical.",
+    "Adresse de secours, l'ancienne est compromise.",
+    "",
+  ];
+
+  let blocks = [];     // scellés, du plus récent au plus ancien
+  let forming = null;  // { voters: [], pos }
+  let pending = [];
+  let seq = 0, pulseState = new Map();
+
+  const hex = "0123456789abcdef";
+  const makeAddress = () => "0x" + Array.from({ length: 40 }, () => hex[Math.floor(Math.random() * 16)]).join("");
+  const short = a => a.slice(0, 6) + "…" + a.slice(-4);
+
+  // décalage stable par emplacement : la dalle respire, mais ne frétille pas
+  function wobble(slot, axis) {
+    const s = Math.sin(slot * 12.9898 + axis * 78.233) * 43758.5453;
+    return (s - Math.floor(s) - 0.5) * 2;
+  }
+
+  // Emplacement 0 = le bloc en formation, en haut à gauche. Les scellés occupent
+  // 1, 2, 3… en serpentin : la chaîne remonte le temps en descendant l'écran.
+  // La grille n'est qu'un échafaudage : deux octaves de décalage stable la
+  // dérangent assez pour que la constellation paraisse tracée à la main.
+  function slotPos(i) {
+    const row = Math.floor(i / COLS);
+    const k = i % COLS;
+    const col = row % 2 === 0 ? k : COLS - 1 - k;
+    const colW = (W - 2 * PAD_X) / (COLS - 1);
+    const rowH = (H - PAD_TOP - PAD_BOTTOM) / Math.max(1, Math.ceil((windowSize + 1) / COLS) - 1);
+    const jx = wobble(i, 0) * jitter + wobble(i, 2) * jitter * 0.45;
+    const jy = wobble(i, 1) * jitter * 0.7 + wobble(i, 3) * jitter * 0.3;
+    // la dispersion ne doit jamais pousser un bloc hors de la carte
+    const M = 60;
+    return {
+      x: clamp(PAD_X + col * colW + jx, M, W - M),
+      y: clamp(PAD_TOP + row * rowH + jy, M, H - PAD_BOTTOM + 40),
+    };
+  }
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function newVoter() {
+    seq++;
+    return {
+      id: seq,
+      addr: makeAddress(),
+      msg: MESSAGES[Math.floor(Math.random() * MESSAGES.length)],
+      x: 60 + Math.random() * (W - 120), y: QUEUE_Y + 40,
+      el: null, block: null,
+    };
+  }
+
+  function reset() {
+    blocks = []; pending = []; seq = 0; pulseState = new Map();
+    forming = { voters: [], pos: slotPos(0) };
+    hidePopover(); render();
+  }
+
+  function seal() {
+    if (!forming.voters.length) return;             // bloc vide : rien à montrer
+    const blk = { id: ++seq, voters: forming.voters, pos: { ...forming.pos } };
+    blk.voters.forEach(v => { v.block = blk; });
+    blocks.unshift(blk);
+    forming = { voters: [], pos: { ...forming.pos } };
+    render();
+  }
+
+  const request = () => { pending.push(newVoter()); render(); };
+  const accept = () => { if (pending.length) { forming.voters.push(pending.shift()); render(); } };
+
+  // --- géométrie de la grappe ---------------------------------------------
+  const isAgg = b => b.voters.length > AGG;
+
+  // la grappe est centrée sur l'ancre du bloc : les lignes se répartissent
+  // autour d'elle, elle ne pend pas depuis le haut
+  function clusterOffset(i, m) {
+    const col = i % MAX_COLS, row = Math.floor(i / MAX_COLS);
+    const rows = Math.ceil(m / MAX_COLS);
+    const cols = Math.min(m, MAX_COLS);
+    return {
+      dx: (col - (cols - 1) / 2) * clusterGap * 1.5,
+      dy: (row - (rows - 1) / 2) * clusterGap,
+    };
+  }
+
+  // rayon d'évitement : le lien s'arrête bien avant la grappe, il ne la touche pas
+  function clusterRadius(b) {
+    if (!b.voters.length) return 20 + linkGap;
+    if (isAgg(b)) return dotR * 2 + linkGap + 8;
+    const m = b.voters.length;
+    const rows = Math.ceil(m / MAX_COLS);
+    const cols = Math.min(m, MAX_COLS);
+    const hx = ((cols - 1) / 2) * clusterGap * 1.5 + dotR;
+    const hy = ((rows - 1) / 2) * clusterGap + dotR;
+    return Math.hypot(hx, hy) + linkGap;
+  }
+
+  // --- construction du DOM -------------------------------------------------
+  let edges = [];
+
+  function render() {
+    edges = [];
+    [railsG, pulsesG, formingG, votersG, countsG, queueG].forEach(g => (g.textContent = ""));
+    hidePopover();
+
+    const shown = blocks.slice(0, windowSize);
+    shown.forEach((b, i) => (b.slot = i + 1));
+    forming.slot = 0;
+
+    // les liens, de proche en proche : formation → dernier scellé → … → plus ancien
+    const chain = [forming, ...shown];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = chain[i], b = chain[i + 1];
+      const rails = [0, 1].map(() => {
+        const l = document.createElementNS(SVG, "line");
+        l.setAttribute("stroke", "var(--turquoise)");
+        l.setAttribute("stroke-width", RAIL_W);      // un filet : les bouts restent ouverts
+        l.setAttribute("stroke-linecap", "butt");
+        l.setAttribute("opacity", ".65");
+        railsG.append(l);
+        return l;
+      });
+      const halo = document.createElementNS(SVG, "circle");
+      halo.setAttribute("fill", "url(#haloGrad)");
+      halo.setAttribute("opacity", "0");
+      const spark = document.createElementNS(SVG, "circle");
+      spark.setAttribute("fill", "url(#sparkGrad)");
+      spark.setAttribute("filter", "url(#pulseGlow)");
+      spark.setAttribute("opacity", "0");
+      const core = document.createElementNS(SVG, "circle");   // le cœur qui blanchit
+      core.setAttribute("fill", "#ffffff");
+      core.setAttribute("opacity", "0");
+      pulsesG.append(halo, spark, core);
+
+      const key = (a === forming ? "f" : a.id) + "-" + b.id;
+      if (!pulseState.has(key)) {
+        pulseState.set(key, { next: performance.now() + Math.random() * rarityMs * 2, p: null, phase: 0 });
+      }
+      edges.push({ a, b, key, rails, halo, spark, core });
+    }
+
+    // le bloc en formation : un anneau pointillé, sans légende
+    const ring = document.createElementNS(SVG, "circle");
+    ring.setAttribute("fill", "none");
+    ring.setAttribute("stroke", "var(--ink-muted)");
+    ring.setAttribute("stroke-width", "1");
+    ring.setAttribute("stroke-dasharray", "3 6");
+    ring.setAttribute("opacity", ".45");
+    formingG.append(ring);
+    forming.ring = ring;
+
+    [forming, ...shown].forEach(b => mountBlock(b));
+
+    pending.forEach((v, i) => {
+      v.target = { x: 120 + i * 34, y: QUEUE_Y };
+      mountVoter(v, queueG, true);
+    });
+    const qlabel = document.createElementNS(SVG, "text");
+    qlabel.setAttribute("x", 120); qlabel.setAttribute("y", QUEUE_Y - 26);
+    qlabel.setAttribute("font-size", "10");
+    qlabel.setAttribute("letter-spacing", "1.4");
+    qlabel.setAttribute("fill", "var(--ink-muted)");
+    qlabel.setAttribute("font-family", "ui-monospace, Menlo, monospace");
+    qlabel.textContent = pending.length ? "DEMANDES EN ATTENTE (" + pending.length + ")" : "AUCUNE DEMANDE EN ATTENTE";
+    queueG.append(qlabel);
+
+    refreshStatus();
+  }
+
+  function mountBlock(b) {
+    if (isAgg(b)) {
+      // au-delà de dix, un seul point et le compte au-dessus
+      const g = document.createElementNS(SVG, "g");
+      g.setAttribute("class", "voter");
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", b.voters.length + " électeurs enregistrés dans ce bloc");
+      const c = document.createElementNS(SVG, "circle");
+      c.setAttribute("fill", "url(#voterGrad)");
+      c.setAttribute("filter", "url(#dotGlow)");
+      g.append(c);
+      g.addEventListener("click", e => { e.stopPropagation(); showBlockPopover(b); });
+      g.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showBlockPopover(b); }
+      });
+      votersG.append(g);
+      const t = document.createElementNS(SVG, "text");
+      t.setAttribute("class", "count");
+      t.setAttribute("text-anchor", "middle");
+      t.textContent = b.voters.length;
+      countsG.append(t);
+      b.aggEl = { c, t };
+      b.voters.forEach(v => { v.el = null; });
+      return;
+    }
+    b.aggEl = null;
+    b.voters.forEach(v => mountVoter(v, votersG, false, b === forming, b));
+  }
+
+  // Un clic sur n'importe quel point d'un bloc ouvre le bloc entier : c'est
+  // l'unité qu'on lit, pas l'électeur isolé.
+  function mountVoter(v, parent, isPending, inForming, block) {
+    const open = () => (isPending ? showVoterPopover(v, true) : showBlockPopover(block, v));
+    const g = document.createElementNS(SVG, "g");
+    g.setAttribute("class", "voter");
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", isPending
+      ? "Demande de " + short(v.addr)
+      : "Bloc de " + block.voters.length + " électeur(s), dont " + short(v.addr));
+    const c = document.createElementNS(SVG, "circle");
+    if (isPending) {
+      c.setAttribute("fill", "none");
+      c.setAttribute("stroke", "var(--ink-muted)");
+      c.setAttribute("stroke-width", "1.2");
+      c.setAttribute("opacity", ".75");
+    } else {
+      c.setAttribute("fill", "url(#voterGrad)");
+      c.setAttribute("filter", "url(#dotGlow)");
+      c.setAttribute("opacity", inForming ? ".7" : "1");
+    }
+    g.append(c);
+    g.addEventListener("click", e => { e.stopPropagation(); open(); });
+    g.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
+    });
+    parent.append(g);
+    v.el = c;
+  }
+
+  // --- boucle --------------------------------------------------------------
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  function frame(t) {
+    const k = reduced ? 1 : 0.09;
+    const shown = blocks.slice(0, windowSize);
+
+    [forming, ...shown].forEach(b => {
+      const target = slotPos(b.slot ?? 0);
+      b.pos.x = lerp(b.pos.x, target.x, k);
+      b.pos.y = lerp(b.pos.y, target.y, k);
+
+      if (b === forming && b.ring) {
+        b.ring.setAttribute("cx", b.pos.x.toFixed(1));
+        b.ring.setAttribute("cy", b.pos.y.toFixed(1));
+        b.ring.setAttribute("r", clusterRadius(b) + 6);
+      }
+      if (b.aggEl) {
+        b.aggEl.c.setAttribute("cx", b.pos.x.toFixed(1));
+        b.aggEl.c.setAttribute("cy", b.pos.y.toFixed(1));
+        b.aggEl.c.setAttribute("r", (dotR * 1.9).toFixed(1));
+        b.aggEl.t.setAttribute("x", b.pos.x.toFixed(1));
+        b.aggEl.t.setAttribute("y", (b.pos.y - dotR * 1.9 - 9).toFixed(1));
+        return;
+      }
+      b.voters.forEach((v, i) => {
+        const o = clusterOffset(i, b.voters.length);
+        v.target = { x: b.pos.x + o.dx, y: b.pos.y + o.dy };
+      });
+    });
+
+    [...blocks.flatMap(b => (b.aggEl ? [] : b.voters)), ...forming.voters, ...pending].forEach(v => {
+      if (!v.el || !v.target) return;
+      v.x = lerp(v.x, v.target.x, k);
+      v.y = lerp(v.y, v.target.y, k);
+      v.el.setAttribute("cx", v.x.toFixed(1));
+      v.el.setAttribute("cy", v.y.toFixed(1));
+      v.el.setAttribute("r", dotR.toFixed(1));
+    });
+
+    edges.forEach(({ a, b, key, rails, halo, spark, core }) => {
+      const off = e => e.setAttribute("opacity", "0");
+      const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const nx = -uy, ny = ux;                       // normale : l'écartement des rails
+      const ra = clusterRadius(a), rb = clusterRadius(b);
+      if (len - ra - rb < 8) {
+        rails.forEach(off); [halo, spark, core].forEach(off);
+        return;
+      }
+      const x1 = a.pos.x + ux * ra, y1 = a.pos.y + uy * ra;
+      const x2 = b.pos.x - ux * rb, y2 = b.pos.y - uy * rb;
+      const h = pipeW / 2;
+      rails.forEach((l, s) => {
+        const o = s === 0 ? h : -h;
+        l.setAttribute("x1", (x1 + nx * o).toFixed(1)); l.setAttribute("y1", (y1 + ny * o).toFixed(1));
+        l.setAttribute("x2", (x2 + nx * o).toFixed(1)); l.setAttribute("y2", (y2 + ny * o).toFixed(1));
+        l.setAttribute("stroke-width", RAIL_W);
+        l.setAttribute("opacity", ".65");
+      });
+
+      // la lumière : une sphère à cœur blanc qui glisse dans le canal, à son
+      // heure à elle — chaque lien a son silence, tiré au sort, puis s'allume.
+      // Trois temps : elle naît à l'arrêt au départ, traverse, s'éteint à
+      // l'arrêt à l'arrivée. Jamais elle ne s'efface en chemin.
+      const st = pulseState.get(key);
+      if (reduced || !st) { [halo, spark, core].forEach(off); return; }
+      if (st.p === null) {
+        if (t >= st.next) { st.p = 0; st.phase = Math.random() * 6.28; }
+        else { [halo, spark, core].forEach(off); return; }
+      }
+      st.p += 16.7 / pulseMs;
+      if (st.p > 1) {
+        st.p = null;
+        st.next = t + rarityMs * (0.4 + Math.random() * 1.6);
+        [halo, spark, core].forEach(off);
+        return;
+      }
+      const p = st.p, APPEAR = 0.2, VANISH = 0.2;
+      let u, alpha;
+      if (p < APPEAR) { u = 0; alpha = p / APPEAR; }
+      else if (p > 1 - VANISH) { u = 1; alpha = (1 - p) / VANISH; }
+      else {
+        const q = (p - APPEAR) / (1 - APPEAR - VANISH);
+        u = q * q * (3 - 2 * q);                                   // départ et arrivée adoucis
+        alpha = 1;
+      }
+      // la brillance : le cœur blanchit par vagues lentes, le halo reste coloré
+      const shine = Math.pow((Math.sin(t * 0.0018 + st.phase) + 1) / 2, 2);
+      const px = x1 + (x2 - x1) * u, py = y1 + (y2 - y1) * u;
+      halo.setAttribute("cx", px.toFixed(1)); halo.setAttribute("cy", py.toFixed(1));
+      halo.setAttribute("r", (h * 3.2).toFixed(2));                // il déborde du canal, c'est voulu
+      halo.setAttribute("opacity", (alpha * (0.55 + 0.45 * shine)).toFixed(2));
+      spark.setAttribute("cx", px.toFixed(1)); spark.setAttribute("cy", py.toFixed(1));
+      spark.setAttribute("r", (h * 0.72).toFixed(2));              // un jour de chaque côté
+      spark.setAttribute("opacity", alpha.toFixed(2));
+      core.setAttribute("cx", px.toFixed(1)); core.setAttribute("cy", py.toFixed(1));
+      core.setAttribute("r", (h * 0.5).toFixed(2));
+      core.setAttribute("opacity", (alpha * (0.1 + 0.9 * shine)).toFixed(2));
+    });
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // --- horloges ------------------------------------------------------------
+  let lastBlock = 0, lastAsk = 0, lastAccept = 0;
+  setInterval(() => {
+    if (reduced) return;
+    const now = performance.now();
+    if (now - lastBlock > blockMs) { lastBlock = now; seal(); }
+    if (!auto) return;
+    if (now - lastAsk > blockMs * 0.3) { lastAsk = now; request(); }
+    if (now - lastAccept > blockMs * 0.4) { lastAccept = now; accept(); }
+  }, 120);
+
+  // --- popovers ------------------------------------------------------------
+  function place(x, y) {
+    const box = stage.getBoundingClientRect();
+    const px = (x / W) * box.width, py = (y / H) * box.height;
+    popover.classList.remove("hidden");
+    popover.style.left = Math.min(box.width - 312, Math.max(8, px + 16)) + "px";
+    popover.style.top = Math.max(8, Math.min(box.height - 130, py - 24)) + "px";
+  }
+  function showVoterPopover(v, isPending) {
+    const where = isPending ? "Demande en attente"
+      : v.block ? "Électeur enregistré" : "Accepté — en attente du prochain bloc";
+    popover.innerHTML =
+      '<div class="eyebrow">' + where + "</div>" +
+      '<div class="addr">' + v.addr + "</div>" +
+      (v.msg ? '<div class="msg">« ' + v.msg + ' »</div>'
+             : '<div class="msg empty">Aucun message joint.</div>');
+    place(v.x, v.y);
+  }
+  function showBlockPopover(b, from) {
+    const m = b.voters.length;
+    const rest = m - Math.min(10, m);
+    popover.innerHTML =
+      '<div class="eyebrow">' +
+        (b === forming ? "Bloc en formation" : "Bloc scellé") + " — " + m + " électeur(s)</div>" +
+      "<ul>" +
+        b.voters.slice(0, 10).map(v =>
+          '<li' + (v === from ? ' style="color:var(--azur-deep)"' : "") + ">" + short(v.addr) +
+          (v.msg ? ' <span style="opacity:.75">« ' + v.msg.slice(0, 34) + '… »</span>' : "") +
+          "</li>").join("") +
+        (rest > 0 ? "<li>et " + rest + " autre(s)…</li>" : "") +
+      "</ul>";
+    place(from ? from.x : b.pos.x, from ? from.y : b.pos.y);
+  }
+  function hidePopover() { popover.classList.add("hidden"); }
+  document.addEventListener("click", hidePopover);
+
+  function refreshStatus() {
+    const registered = blocks.reduce((s, b) => s + b.voters.length, 0);
+    statusEl.textContent =
+      registered + " électeur(s) enregistré(s) sur " + blocks.length + " bloc(s) scellé(s) — " +
+      forming.voters.length + " accepté(s) dans le bloc en formation, " +
+      pending.length + " demande(s) en attente.";
+  }
+
+  // --- commandes -----------------------------------------------------------
+  const bind = (id, labelId, fmt, set) => {
+    const r = document.getElementById(id);
+    r.addEventListener("input", () => {
+      set(+r.value);
+      document.getElementById(labelId).textContent = fmt(r.value);
+      render();
+    });
+  };
+  bind("blockRange", "blockLabel", v => v + " s", v => (blockMs = v * 1000));
+  bind("pulseRange", "pulseLabel", v => v + " s", v => (pulseMs = v * 1000));
+  bind("rarityRange", "rarityLabel", v => v + " s", v => (rarityMs = v * 1000));
+  bind("windowRange", "windowLabel", v => v, v => (windowSize = v));
+  bind("jitterRange", "jitterLabel", v => v + " px", v => (jitter = v));
+  bind("dotRange", "dotLabel", v => v + " px", v => (dotR = v));
+  bind("gapRange", "gapLabel", v => v + " px", v => (clusterGap = v));
+  bind("pipeRange", "pipeLabel", v => v + " px", v => (pipeW = v));
+  bind("linkGapRange", "linkGapLabel", v => v + " px", v => (linkGap = v));
+
+  document.getElementById("askBtn").addEventListener("click", e => { e.stopPropagation(); request(); });
+  document.getElementById("acceptBtn").addEventListener("click", e => { e.stopPropagation(); accept(); });
+  document.getElementById("resetBtn").addEventListener("click", e => { e.stopPropagation(); reset(); });
+  const autoBtn = document.getElementById("autoBtn");
+  autoBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    auto = !auto;
+    autoBtn.textContent = "Auto : " + (auto ? "on" : "off");
+    autoBtn.setAttribute("aria-pressed", String(auto));
+  });
+
+  reset();
+})();
+</script>

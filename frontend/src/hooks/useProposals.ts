@@ -5,6 +5,7 @@ import { useReadContract } from "wagmi"
 import { parseAbiItem, type Address } from "viem"
 import { contractAbi } from "@/constants"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
+import { getLogsChunked } from "@/lib/getLogsChunked"
 
 const proposalRegisteredEvent = parseAbiItem(
   "event ProposalRegistered(uint256 indexed proposalId, address indexed proposer, string description)"
@@ -21,6 +22,14 @@ export type Proposal = {
   // Votes du tour EN COURS uniquement (cf. partitionnement ci-dessous), pas
   // un cumul toutes rondes confondues.
   currentRoundVoteCount: number
+  // Bloc d'AJOUT de la proposition (ProposalRegistered.blockNumber) : sert à
+  // la recherche par date dans ProposalSearch, comme VoterEntry.blockNumber
+  // dans useVoters.
+  blockNumber: bigint
+  // Voix par tour, index r-1 = voix au tour r, pour r de 1 à currentRoundIndex.
+  // OPTIONNEL : PlasmaGlobe fabrique un littéral Proposal sans ce champ dans
+  // openPopover, un champ obligatoire le casserait.
+  votesByRound?: number[]
 }
 
 export type ProposalsResult = {
@@ -39,6 +48,11 @@ export type ProposalsResult = {
   // la somme des currentRoundVoteCount des `proposals`, qui exclurait un vote
   // GENESIS puisque cet id n'a jamais de carte (cf. commentaire plus bas).
   currentRoundTotalVotes: number
+  // Adresses (LOWERCASED) ayant voté au tour EN COURS : sert au critère
+  // "a voté au dernier tour" de VoterSearch, sans lecture de chaîne
+  // supplémentaire, `votedLogs` étant déjà chargé pour les compteurs par
+  // tour ci-dessus.
+  votersCurrentRound: Set<string>
   // true si le dernier getLogs a échoué (RPC en défaut, etc). Une lecture en
   // échec n'est PAS un vote de moins : `proposals` garde son dernier contenu
   // valide, jamais écrasé par [], pour ne pas mentir en affichant "aucune
@@ -56,6 +70,7 @@ type ProposalsData = {
   eligibleProposalIds: Set<number> | undefined
   tiedLeaderIds: Set<number>
   currentRoundTotalVotes: number
+  votersCurrentRound: Set<string>
 }
 
 const initialProposalsData: ProposalsData = {
@@ -63,6 +78,7 @@ const initialProposalsData: ProposalsData = {
   eligibleProposalIds: undefined,
   tiedLeaderIds: new Set(),
   currentRoundTotalVotes: 0,
+  votersCurrentRound: new Set(),
 }
 
 /**
@@ -122,26 +138,27 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
 
   const fetchProposals = useCallback(
     async (publicClient: PublicClient): Promise<ProposalsData> => {
-      const [proposalLogs, tieBreakLogs, votedLogs] = await Promise.all([
-        publicClient.getLogs({
-          address: votingAddress,
-          event: proposalRegisteredEvent,
-          fromBlock: deploymentBlock,
-          toBlock: "latest",
-        }),
-        publicClient.getLogs({
-          address: votingAddress,
-          event: tieBreakStartedEvent,
-          fromBlock: deploymentBlock,
-          toBlock: "latest",
-        }),
-        publicClient.getLogs({
-          address: votingAddress,
-          event: votedEvent,
-          fromBlock: deploymentBlock,
-          toBlock: "latest",
-        }),
-      ])
+      // Les trois getLogs s'enchaînent SÉQUENTIELLEMENT (jamais Promise.all) :
+      // le fournisseur RPC (Infura, plan gratuit) applique un rate limit qui a
+      // déjà produit un 429 sur trois getLogs simultanés.
+      const proposalLogs = await getLogsChunked(publicClient, {
+        address: votingAddress,
+        event: proposalRegisteredEvent,
+        fromBlock: deploymentBlock,
+        toBlock: "latest",
+      })
+      const tieBreakLogs = await getLogsChunked(publicClient, {
+        address: votingAddress,
+        event: tieBreakStartedEvent,
+        fromBlock: deploymentBlock,
+        toBlock: "latest",
+      })
+      const votedLogs = await getLogsChunked(publicClient, {
+        address: votingAddress,
+        event: votedEvent,
+        fromBlock: deploymentBlock,
+        toBlock: "latest",
+      })
 
       // GENESIS (id 0) n'émet jamais ProposalRegistered (cf.
       // startProposalsRegistering) : il n'apparaît donc jamais ici, comme
@@ -152,12 +169,23 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
           id: log.args.proposalId,
           proposer: log.args.proposer,
           description: log.args.description ?? "",
+          // `blockNumber` peut être `null` sur un getLogs portant sur un bloc
+          // non finalisé (tag "pending") : ce n'est jamais le cas ici, où
+          // fromBlock/toBlock désignent des blocs minés, mais on retombe sur
+          // BigInt(0) plutôt que de propager un null qui casserait les
+          // comparaisons BigInt de ProposalSearch.
+          blockNumber: log.blockNumber ?? BigInt(0),
         }))
         .filter(
-          (p): p is { id: bigint; proposer: Address; description: string } =>
+          (p): p is { id: bigint; proposer: Address; description: string; blockNumber: bigint } =>
             p.id !== undefined && Boolean(p.proposer)
         )
-        .map((p) => ({ id: Number(p.id), proposer: p.proposer, description: p.description }))
+        .map((p) => ({
+          id: Number(p.id),
+          proposer: p.proposer,
+          description: p.description,
+          blockNumber: p.blockNumber,
+        }))
         .sort((a, b) => a.id - b.id)
 
       // Bornes de blocs : boundaries[i] = bloc où le tour (i + 2) a démarré.
@@ -178,6 +206,10 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
       }
 
       const countsByRound = new Map<number, Map<number, number>>()
+      // Électeurs ayant voté au tour EN COURS (lowercased) : cf. le champ
+      // `votersCurrentRound` de ProposalsData, même partitionnement par bloc
+      // que les compteurs par tour ci-dessous, sur ce même `votedLogs`.
+      const votersCurrentRound = new Set<string>()
       for (const log of votedLogs) {
         const id = log.args.proposalId
         if (id === undefined) continue
@@ -185,6 +217,9 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
         const byId = countsByRound.get(round) ?? new Map<number, number>()
         byId.set(Number(id), (byId.get(Number(id)) ?? 0) + 1)
         countsByRound.set(round, byId)
+        if (round === currentRoundIndex && log.args.voter) {
+          votersCurrentRound.add(log.args.voter.toLowerCase())
+        }
       }
 
       const currentRoundCounts = countsByRound.get(currentRoundIndex) ?? new Map<number, number>()
@@ -196,6 +231,8 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
         description: p.description,
         proposer: p.proposer,
         currentRoundVoteCount: currentRoundCounts.get(p.id) ?? 0,
+        blockNumber: p.blockNumber,
+        votesByRound: Array.from({ length: currentRoundIndex }, (_, i) => countsByRound.get(i + 1)?.get(p.id) ?? 0),
       }))
 
       // Somme directe sur countsByRound (pas sur `results`) : un vote GENESIS
@@ -233,13 +270,14 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
         eligibleProposalIds,
         tiedLeaderIds,
         currentRoundTotalVotes: totalVotes,
+        votersCurrentRound,
       }
     },
     [votingAddress, deploymentBlock, previousWinningCountQuery.data, winningCountQuery.data]
   )
 
   const {
-    data: { proposals, eligibleProposalIds, tiedLeaderIds, currentRoundTotalVotes },
+    data: { proposals, eligibleProposalIds, tiedLeaderIds, currentRoundTotalVotes, votersCurrentRound },
     isLoading,
     isError,
     refetch: refetchProposals,
@@ -262,6 +300,7 @@ export const useProposals = (votingAddress: Address, deploymentBlock: bigint): P
     eligibleProposalIds,
     tiedLeaderIds,
     currentRoundTotalVotes,
+    votersCurrentRound,
     isError,
     refetch,
   }

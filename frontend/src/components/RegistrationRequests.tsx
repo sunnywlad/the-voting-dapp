@@ -1,7 +1,7 @@
 'use client'
 
 import type { Address } from "viem"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import RetryAlert from "@/components/RetryAlert"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
@@ -15,6 +15,8 @@ type RegistrationRequestsProps = {
   isError: boolean
   registeredVoters: Address[]
   refetch: () => void
+  // cf. AddVoter : notifie Voting AVANT l'envoi, pour peupler `inFlight`.
+  onSubmitted?: (address: Address) => void
 }
 
 /**
@@ -32,6 +34,7 @@ const RegistrationRequests = ({
   isError,
   registeredVoters,
   refetch,
+  onSubmitted,
 }: RegistrationRequestsProps) => {
   const { write, isPending } = useVotingWrite(votingAddress, refetch)
 
@@ -44,7 +47,6 @@ const RegistrationRequests = ({
     <Card>
       <CardHeader>
         <CardTitle>Demandes d&apos;enregistrement</CardTitle>
-        <CardDescription>Reconstruites depuis les events du contrat</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {/*
@@ -80,7 +82,10 @@ const RegistrationRequests = ({
             </div>
             <Button
               size="sm"
-              onClick={() => write("addVoter", [request.requester])}
+              onClick={() => {
+                onSubmitted?.(request.requester)
+                write("addVoter", [request.requester])
+              }}
               disabled={isPending}
             >
               Ajouter

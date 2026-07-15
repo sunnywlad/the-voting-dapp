@@ -1,0 +1,419 @@
+<title>Globe plasma — prototype de vote</title>
+<style>
+  :root {
+    --ground: #ffffff;
+    --panel: #f2f7fb;
+    --ink: #16283a;
+    --ink-muted: #5c7186;
+    --azur: #2f7fe0;
+    --azur-deep: #1a5cb0;
+    --turquoise: #17b8ad;
+    --turquoise-deep: #0d8a82;
+    --winner: #1a5cb0;
+    --line: #d8e4ee;
+  }
+  html, body { background: var(--ground); color: var(--ink); }
+  body {
+    font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    margin: 0; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { width: min(920px, 92vw); padding: 28px 0 10px; }
+  h1 { font-size: 1.15rem; font-weight: 650; margin: 0 0 4px; letter-spacing: .01em; }
+  header p { margin: 0; color: var(--ink-muted); font-size: .85rem; max-width: 65ch; }
+
+  .controls {
+    width: min(920px, 92vw);
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    padding: 14px 0;
+  }
+  .phases { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+  .phases button {
+    border: 0; background: transparent; color: var(--ink-muted);
+    font: inherit; font-size: .8rem; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .phases button[aria-pressed="true"] { background: var(--azur); color: #fff; font-weight: 650; }
+  .phases button:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--turquoise); outline-offset: 2px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    font: inherit; font-size: .8rem; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--azur); }
+  label.slider { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--ink-muted); }
+  input[type="range"] { accent-color: var(--azur); width: 130px; }
+
+  .stage-wrap { position: relative; width: min(920px, 92vw); }
+  svg.stage {
+    width: 100%; aspect-ratio: 16 / 11; display: block;
+    background: var(--ground);
+    border: 1px solid var(--line); border-radius: 16px;
+  }
+  .node { cursor: pointer; }
+  .node:focus-visible { outline: none; }
+  .node:focus-visible .halo { stroke: var(--azur-deep); stroke-width: 2; }
+
+  .popover {
+    position: absolute; max-width: 260px;
+    background: #ffffff; border: 1px solid var(--azur);
+    border-radius: 10px; padding: 12px 14px; font-size: .8rem;
+    box-shadow: 0 8px 30px rgba(22, 40, 58, .18); pointer-events: none;
+  }
+  .popover .id { color: var(--ink-muted); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; }
+  .popover .desc { margin: 4px 0 6px; line-height: 1.35; }
+  .popover .votes { color: var(--turquoise-deep); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .hidden { display: none; }
+
+  footer { width: min(920px, 92vw); padding: 12px 0 32px; color: var(--ink-muted); font-size: .75rem; }
+</style>
+
+<header>
+  <h1>Globe plasma — prototype</h1>
+  <p>Le centre est le contrat, chaque nœud une proposition, sa taille suit ses voix.
+     Données factices, aucune blockchain : seul le rendu SVG est à juger.</p>
+</header>
+
+<div class="controls">
+  <div class="phases" role="group" aria-label="Phase du vote">
+    <button data-phase="submit" aria-pressed="false">Soumission</button>
+    <button data-phase="vote" aria-pressed="true">Vote</button>
+    <button data-phase="tiebreak" aria-pressed="false">Départage</button>
+    <button data-phase="tallied" aria-pressed="false">Dépouillé</button>
+  </div>
+  <button class="btn" id="voteBtn">Simuler un vote</button>
+  <button class="btn" id="autoBtn" aria-pressed="true">Auto : on</button>
+  <label class="slider">Propositions
+    <input type="range" id="countRange" min="3" max="65" value="8">
+    <span id="countLabel" style="font-variant-numeric:tabular-nums">8</span>
+  </label>
+  <label class="slider">Période
+    <input type="range" id="periodRange" min="2" max="20" step="0.5" value="12.5">
+    <span id="periodLabel" style="font-variant-numeric:tabular-nums">12.5 s</span>
+  </label>
+  <label class="slider">Flottement
+    <input type="range" id="floatAmpRange" min="0" max="15" step="0.5" value="8.5">
+    <span id="floatAmpLabel" style="font-variant-numeric:tabular-nums">8.5 px</span>
+  </label>
+  <label class="slider">Rapidité
+    <input type="range" id="floatSpeedRange" min="0.2" max="3" step="0.1" value="0.6">
+    <span id="floatSpeedLabel" style="font-variant-numeric:tabular-nums">×0.6</span>
+  </label>
+</div>
+
+<div class="stage-wrap">
+  <svg class="stage" id="stage" viewBox="0 0 960 660" role="img"
+       aria-label="Visualisation des propositions autour du contrat de vote">
+    <defs>
+      <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="bigGlow" x="-120%" y="-120%" width="340%" height="340%">
+        <feGaussianBlur stdDeviation="12" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <radialGradient id="coreGrad">
+        <stop offset="0%" stop-color="var(--azur)"/>
+        <stop offset="100%" stop-color="var(--azur)" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="nodeGrad">
+        <stop offset="0%" stop-color="#d8fffb"/>
+        <stop offset="55%" stop-color="var(--turquoise)"/>
+        <stop offset="100%" stop-color="var(--turquoise-deep)"/>
+      </radialGradient>
+      <radialGradient id="winnerGrad">
+        <stop offset="0%" stop-color="#e3efff"/>
+        <stop offset="55%" stop-color="var(--azur)"/>
+        <stop offset="100%" stop-color="var(--azur-deep)"/>
+      </radialGradient>
+    </defs>
+    <g id="filaments"></g>
+    <circle id="coreHalo" cx="480" cy="330" r="46" fill="url(#coreGrad)" opacity=".3"/>
+    <circle id="core" cx="480" cy="330" r="12" fill="var(--azur-deep)" filter="url(#bigGlow)"/>
+    <g id="nodes"></g>
+  </svg>
+  <div class="popover hidden" id="popover"></div>
+</div>
+
+<footer id="status" aria-live="polite"></footer>
+
+<script>
+(() => {
+  const SVG = "http://www.w3.org/2000/svg";
+  const stage = document.getElementById("stage");
+  const filamentsG = document.getElementById("filaments");
+  const nodesG = document.getElementById("nodes");
+  const popover = document.getElementById("popover");
+  const statusEl = document.getElementById("status");
+  const CX = 480, CY = 330;
+  const MAX_SHOWN = 50;
+  const SEGMENTS = 16;         // brisures par filament
+  const TICK = 140;            // ms entre deux sauts du tracé (saccade)
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const SUBJECTS = [
+    "Rénover la toiture avant l'hiver",
+    "Passer l'éclairage des communs en LED",
+    "Créer un local à vélos sécurisé",
+    "Végétaliser la cour intérieure",
+    "Installer des panneaux solaires",
+    "Changer le prestataire de ménage",
+    "Ouvrir un compte épargne travaux",
+    "Réparer l'interphone du bâtiment B",
+    "Poser des compteurs d'eau individuels",
+    "Repeindre la cage d'escalier",
+    "Ajouter une borne de recharge",
+    "Isoler les caves par le plafond",
+  ];
+
+  let phase = "vote";
+  let auto = true;
+  let periodMs = 12500;
+  let floatAmp = 8.5;
+  let floatSpeed = 0.6;
+  let proposals = [];
+  let selected = null;
+
+  // bruit déterministe par (id, segment, tick) : le tracé SAUTE d'une pose à
+  // l'autre à chaque tick, sans interpolation — l'effet saccadé voulu.
+  function noise(a, b, c) {
+    const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+    return s - Math.floor(s) - .5;
+  }
+
+  function makeProposals(n) {
+    proposals = Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      desc: SUBJECTS[i % SUBJECTS.length] + (i >= SUBJECTS.length ? " (" + (Math.floor(i / SUBJECTS.length) + 1) + ")" : ""),
+      votes: 0,
+      shown: 0,
+      angle: 0, dist: 0, x: 0, y: 0,
+      el: null, fil: null, eligible: true,
+    }));
+    seedVotes(); layout(); buildDom(); refreshStatus();
+  }
+
+  function seedVotes() {
+    if (phase === "submit") { proposals.forEach(p => p.votes = 0); return; }
+    proposals.forEach(p => p.votes = Math.floor(Math.random() * 9));
+    if (phase === "tiebreak" || phase === "tallied") {
+      const max = Math.max(...proposals.map(p => p.votes));
+      proposals.forEach(p => p.eligible = p.votes === max || Math.random() < .12);
+      if (phase === "tiebreak") proposals.forEach(p => p.votes = p.eligible ? Math.floor(Math.random() * 3) : 0);
+    } else {
+      proposals.forEach(p => p.eligible = true);
+    }
+  }
+
+  // règle des 50 : phase de soumission → les 50 premières ; sinon → les 50
+  // plus votées (départage/dépouillé filtrent d'abord sur l'éligibilité).
+  function active() {
+    let pool = (phase === "tiebreak" || phase === "tallied")
+      ? proposals.filter(p => p.eligible) : proposals;
+    if (pool.length > MAX_SHOWN) {
+      pool = phase === "submit"
+        ? pool.slice(0, MAX_SHOWN)
+        : [...pool].sort((a, b) => b.votes - a.votes || a.id - b.id).slice(0, MAX_SHOWN);
+    }
+    return pool;
+  }
+
+  function layout() {
+    const pool = active();
+    const n = pool.length;
+    const ring = Math.min(255, 150 + n * 4);
+    pool.forEach((p, i) => {
+      p.angle = (i / n) * Math.PI * 2 - Math.PI / 2 + (i % 2) * .07;
+      p.dist = ring * (.82 + ((i * 37) % 23) / 60);
+      p.x = CX + Math.cos(p.angle) * p.dist;
+      p.y = CY + Math.sin(p.angle) * p.dist * .88;
+    });
+  }
+
+  // échelle accentuée : quasi linéaire sur le ratio de voix, amplitude large
+  function radiusFor(p, pool) {
+    if (phase === "submit") return 7;
+    const max = Math.max(1, ...pool.map(q => q.votes));
+    return 3.5 + 24 * Math.pow(p.votes / max, 1.3);
+  }
+
+  function winner(pool) {
+    return pool.reduce((w, p) => (p.votes > (w?.votes ?? -1) ? p : w), null);
+  }
+
+  function buildDom() {
+    filamentsG.textContent = ""; nodesG.textContent = ""; hidePopover();
+    const pool = active();
+    pool.forEach(p => {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "var(--azur)");
+      path.setAttribute("stroke-width", "1.6");
+      path.setAttribute("stroke-linejoin", "round");
+      filamentsG.append(path);
+      p.fil = path;
+
+      const g = document.createElementNS(SVG, "g");
+      g.setAttribute("class", "node");
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", "Proposition " + p.id + " : " + p.desc);
+      const halo = document.createElementNS(SVG, "circle");
+      halo.setAttribute("class", "halo");
+      halo.setAttribute("fill", "none");
+      halo.setAttribute("stroke", "transparent");
+      const dot = document.createElementNS(SVG, "circle");
+      g.append(halo, dot);
+      g.addEventListener("click", e => { e.stopPropagation(); showPopover(p); });
+      g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showPopover(p); } });
+      nodesG.append(g);
+      p.el = { g, halo, dot };
+      p.shown = radiusFor(p, pool);
+    });
+    drawFrame(0);
+  }
+
+  function drawFrame(t) {
+    const pool = active();
+    const w = phase === "tallied" ? winner(pool) : null;
+    const tick = reduced || phase === "tallied" ? 0 : Math.floor(t / TICK);
+    pool.forEach(p => {
+      const target = radiusFor(p, pool) * (w === p ? 1.35 : 1);
+      p.shown += (target - p.shown) * .08;
+
+      // forme brisée, mouvement souple : la colonne vertébrale est la courbe
+      // de Bézier ondulante du premier essai ; le zigzag est un décalage FIXE
+      // par segment (bruit gelé), qui suit la courbe sans jamais sauter
+      const still = reduced || phase === "tallied";
+      // flottement de la sphère : dérive sinusoïdale x/y autour de l'ancre,
+      // fréquences légèrement désaccordées pour un mouvement non circulaire
+      const ex = p.x + (still ? 0 : Math.sin(t * .001 * floatSpeed * (0.8 + (p.id % 5) * .11) + p.id * 2.1) * floatAmp);
+      const ey = p.y + (still ? 0 : Math.cos(t * .001 * floatSpeed * (0.95 + (p.id % 7) * .07) + p.id * 1.3) * floatAmp);
+      const wob = still ? 0
+        : Math.sin(t * .001 * (0.6 + (p.id % 7) * .13) + p.id * 1.7) * (14 + p.dist * .06);
+      const mx = (CX + ex) / 2 - Math.sin(p.angle) * wob;
+      const my = (CY + ey) / 2 + Math.cos(p.angle) * wob;
+      const dx = ex - CX, dy = ey - CY;
+      const len = Math.hypot(dx, dy);
+      const nx = -dy / len, ny = dx / len;
+      let d = `M ${CX} ${CY}`;
+      for (let s = 1; s < SEGMENTS; s++) {
+        const f = s / SEGMENTS, g = 1 - f;
+        const bx = g * g * CX + 2 * g * f * mx + f * f * ex;
+        const by = g * g * CY + 2 * g * f * my + f * f * ey;
+        const amp = 9 * Math.sin(Math.PI * f);       // ancré aux deux bouts
+        // profil gelé mais VOYAGEUR : il glisse le long du filament (période =
+        // sa longueur), interpolé entre les points du motif pour rester continu
+        const u = (((f - (still ? 0 : t / periodMs)) % 1) + 1) % 1;
+        const xLat = u * SEGMENTS;
+        const j = Math.floor(xLat), frac = xLat - j;
+        // valeur du motif à chaque cran = hauteur × échelle propre (petites et
+        // grandes cassures mêlées), le TOUT interpolé pour que rien ne saute
+        const j0 = j % SEGMENTS, j1 = (j + 1) % SEGMENTS;
+        const va = noise(p.id, j0, 0) * (.6 + Math.abs(noise(p.id, j0 + 50, 0)) * 1.1);
+        const vb = noise(p.id, j1, 0) * (.6 + Math.abs(noise(p.id, j1 + 50, 0)) * 1.1);
+        const off = (va + (vb - va) * frac) * 2 * amp;
+        d += ` L ${(bx + nx * off).toFixed(1)} ${(by + ny * off).toFixed(1)}`;
+      }
+      d += ` L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+      p.fil.setAttribute("d", d);
+      p.fil.setAttribute("opacity", phase === "tallied" && w !== p ? ".35" : ".8");
+      p.fil.setAttribute("stroke", w === p ? "var(--azur-deep)" : "var(--azur)");
+
+      p.el.dot.setAttribute("cx", ex.toFixed(1)); p.el.dot.setAttribute("cy", ey.toFixed(1));
+      p.el.dot.setAttribute("r", p.shown.toFixed(1));
+      p.el.dot.setAttribute("fill", w === p ? "url(#winnerGrad)" : "url(#nodeGrad)");
+      p.el.dot.setAttribute("filter", "url(#glow)");
+      p.el.halo.setAttribute("cx", ex.toFixed(1)); p.el.halo.setAttribute("cy", ey.toFixed(1));
+      p.el.halo.setAttribute("r", p.shown + 6);
+      if (w === p) { p.el.halo.setAttribute("stroke", "var(--winner)"); p.el.halo.setAttribute("stroke-width", "1.5"); }
+      else if (p.el.halo.getAttribute("stroke") === "var(--winner)") p.el.halo.setAttribute("stroke", "transparent");
+    });
+  }
+
+  function loop(t) { drawFrame(t); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+
+  function castVote() {
+    if (phase === "submit" || phase === "tallied") return;
+    const pool = active();
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    p.votes++;
+    if (selected === p) showPopover(p);
+    refreshStatus();
+  }
+  setInterval(() => { if (auto) castVote(); }, 900);
+
+  function showPopover(p) {
+    selected = p;
+    const label = phase === "submit" ? "voix masquées pendant la soumission"
+      : p.votes + " voix";
+    popover.innerHTML =
+      '<div class="id">Proposition ' + p.id + "</div>" +
+      '<div class="desc">' + p.desc + "</div>" +
+      '<div class="votes">' + label + "</div>";
+    popover.classList.remove("hidden");
+    const box = stage.getBoundingClientRect();
+    const px = (p.x / 960) * box.width, py = (p.y / 660) * box.height;
+    popover.style.left = Math.min(box.width - 270, Math.max(8, px + 14)) + "px";
+    popover.style.top = Math.max(8, py - 20) + "px";
+  }
+  function hidePopover() { selected = null; popover.classList.add("hidden"); }
+  document.addEventListener("click", hidePopover);
+
+  function refreshStatus() {
+    const pool = active();
+    const total = pool.reduce((s, p) => s + p.votes, 0);
+    const names = { submit: "soumission des propositions", vote: "session de vote",
+                    tiebreak: "tour de départage", tallied: "votes dépouillés" };
+    const capped = proposals.length > pool.length && phase !== "tiebreak" && phase !== "tallied"
+      ? " (plafond : " + MAX_SHOWN + " affichées sur " + proposals.length + ")" : "";
+    statusEl.textContent = "Phase : " + names[phase] + " — " + pool.length +
+      " proposition(s) affichée(s)" + capped + ", " + total + " voix au total.";
+  }
+
+  document.querySelectorAll(".phases button").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".phases button").forEach(x => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", "true");
+      phase = b.dataset.phase;
+      proposals.forEach(p => p.eligible = true);
+      seedVotes(); layout(); buildDom(); refreshStatus();
+    });
+  });
+  document.getElementById("voteBtn").addEventListener("click", e => { e.stopPropagation(); castVote(); });
+  const autoBtn = document.getElementById("autoBtn");
+  autoBtn.addEventListener("click", () => {
+    auto = !auto;
+    autoBtn.textContent = "Auto : " + (auto ? "on" : "off");
+    autoBtn.setAttribute("aria-pressed", String(auto));
+  });
+  const periodRange = document.getElementById("periodRange");
+  periodRange.addEventListener("input", () => {
+    periodMs = periodRange.value * 1000;
+    document.getElementById("periodLabel").textContent = periodRange.value + " s";
+  });
+  const floatAmpRange = document.getElementById("floatAmpRange");
+  floatAmpRange.addEventListener("input", () => {
+    floatAmp = +floatAmpRange.value;
+    document.getElementById("floatAmpLabel").textContent = floatAmpRange.value + " px";
+  });
+  const floatSpeedRange = document.getElementById("floatSpeedRange");
+  floatSpeedRange.addEventListener("input", () => {
+    floatSpeed = +floatSpeedRange.value;
+    document.getElementById("floatSpeedLabel").textContent = "×" + floatSpeedRange.value;
+  });
+  const range = document.getElementById("countRange");
+  range.addEventListener("input", () => {
+    document.getElementById("countLabel").textContent = range.value;
+    makeProposals(+range.value);
+  });
+
+  makeProposals(8);
+})();
+</script>
+
+<footer>
+  Prototype jetable : jauge les filaments brisés, la règle des 50 les plus votées
+  (curseur au-delà de 50), l'échelle des tailles et les quatre phases. Le mouvement
+  s'éteint si ton système demande une animation réduite.
+</footer>

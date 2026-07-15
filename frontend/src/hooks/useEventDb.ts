@@ -12,6 +12,13 @@ export type PublicClient = NonNullable<ReturnType<typeof usePublicClient>>
 
 export type EventDbResult<T> = {
   data: T
+  // true SEULEMENT tant qu'aucune lecture n'a encore abouti : "je ne sais rien
+  // encore" et "je relis ce que je sais déjà" sont deux affirmations
+  // distinctes. Une relecture (poll du tableau de bord toutes les 10 s,
+  // refetch après écriture) ne doit PAS rendre l'écran ignorant : les
+  // propositions ne changent pas sous nos yeux, les faire disparaître derrière
+  // « Lecture des propositions... » à chaque tour d'horloge est un mensonge
+  // clignotant. C'est le même piège que le bandeau avait payé avec sa phase.
   isLoading: boolean
   // true si le dernier appel du fetcher a échoué (RPC en défaut, etc). Une
   // lecture en échec n'est PAS une preuve d'absence : `data` garde son
@@ -61,7 +68,11 @@ export const useEventDb = <T,>(
 ): EventDbResult<T> => {
   const publicClient = usePublicClient()
   const [data, setData] = useState<T>(initialData)
-  const [isLoading, setIsLoading] = useState(false)
+  const [isFetching, setIsFetching] = useState(false)
+  // Basculé une fois pour toutes à la PREMIÈRE lecture réussie : au-delà,
+  // `data` porte une vérité connue, qu'une relecture ne doit jamais effacer de
+  // l'écran le temps de son aller-retour.
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [isError, setIsError] = useState(false)
 
   const fetchData = useCallback(async () => {
@@ -70,10 +81,11 @@ export const useEventDb = <T,>(
       return
     }
 
-    setIsLoading(true)
+    setIsFetching(true)
     try {
       const result = await fetcher(publicClient)
       setData(result)
+      setHasLoaded(true)
       setIsError(false)
     } catch {
       // On ne touche pas à `data` : un échec de lecture n'est pas une preuve
@@ -81,7 +93,7 @@ export const useEventDb = <T,>(
       // l'utilisateur (cf. docstring ci-dessus). Seul isError signale l'échec.
       setIsError(true)
     } finally {
-      setIsLoading(false)
+      setIsFetching(false)
     }
     // onNoClient est volontairement absent des deps : c'est un callback
     // d'initialisation stable côté appelant (défini une fois, cf. useProposals),
@@ -93,5 +105,5 @@ export const useEventDb = <T,>(
     fetchData()
   }, [fetchData])
 
-  return { data, isLoading, isError, refetch: fetchData }
+  return { data, isLoading: isFetching && !hasLoaded, isError, refetch: fetchData }
 }

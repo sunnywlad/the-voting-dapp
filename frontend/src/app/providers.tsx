@@ -19,6 +19,13 @@ createAppKit({
     icons: ['https://the-voting-dapp.vercel.app/favicon.ico'],
   },
   defaultNetwork: sepolia,
+  themeMode: 'light',
+  themeVariables: {
+    '--w3m-accent': '#2f7fe0',
+    '--w3m-color-mix': '#ffffff',
+    '--w3m-color-mix-strength': 40,
+    '--w3m-font-family': 'var(--font-libre), Georgia, serif',
+  },
 })
 
 export default function Providers({ children }: { children: React.ReactNode }) {

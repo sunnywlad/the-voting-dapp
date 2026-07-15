@@ -3,6 +3,7 @@
 import type { Address } from "viem"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Chevron } from "@/components/VoterList"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
 import type { Proposal } from "@/hooks/useProposals"
 
@@ -13,6 +14,20 @@ type AdminPanelProps = {
   tiedLeaderIds: Set<number>
   proposals: Proposal[]
   refetch: () => void
+  // Mode panneau (colonne du SectionMenu, phases 1-5) : l'entrée « Gestion des
+  // phases » (ou « Départage » en phase 4) nomme déjà la section, l'en-tête de
+  // carte disparaît donc — même grammaire que VoterPanel/ProposalList. Hors
+  // menu (aucun appelant restant depuis la conversion des statuts 4-5), il
+  // reste faux et la carte garde son titre.
+  panel?: boolean
+  // Mode bandeau (ligne de statut du bandeau, phases 1-5, owner uniquement) :
+  // « Gestion des phases » a quitté le menu, ce mode ne rend QUE le bouton de
+  // transition de la phase courante, sans Card ni en-tête — même geste que
+  // `panel` mais encore plus dépouillé (pas même la carte). Le cas départage
+  // (status 4 && awaitingOwnerTieBreak) reste HORS bandeau : il vit dans la
+  // colonne du SectionMenu, section « Départage » (`panel`, cf. plus bas),
+  // donc ce mode renvoie `null` pour lui.
+  bandeau?: boolean
 }
 
 // Une seule transition légale par phase (0 à 4) : le contrat revert toute
@@ -42,13 +57,63 @@ const PHASE_ACTIONS: Record<number, { label: string; fn: "startProposalsRegister
  * à proposer devient resolveTie, un par proposition à égalité
  * (tiedLeaderIds, calculé par useProposals à partir du winningCount public).
  */
-const AdminPanel = ({ votingAddress, status, awaitingOwnerTieBreak, tiedLeaderIds, proposals, refetch }: AdminPanelProps) => {
+const AdminPanel = ({ votingAddress, status, awaitingOwnerTieBreak, tiedLeaderIds, proposals, refetch, panel = false, bandeau = false }: AdminPanelProps) => {
   const { write, isPending } = useVotingWrite(votingAddress, refetch)
 
   if (status === undefined) return null
 
+  // Mode bandeau : rien à afficher pendant un départage en attente de l'owner
+  // (ce cas reste porté par la Card de la disposition inverse) ni hors phase
+  // 0-4 (VotesTallied n'a plus de transition).
+  if (bandeau) {
+    if (status === 4 && awaitingOwnerTieBreak) return null
+    const bandeauAction = PHASE_ACTIONS[status]
+    if (!bandeauAction) return null
+    return (
+      <button
+        type="button"
+        onClick={() => write(bandeauAction.fn)}
+        disabled={isPending}
+        className="flex cursor-pointer items-center gap-2 text-left disabled:cursor-default disabled:opacity-50"
+      >
+        {/* Triangle AVANT le texte pour une transition de phase : il lit comme
+            un bouton « avancer » (▶ Comptabiliser les votes), pas comme le
+            « aller » des actions de saisie (Voter/Déposer, triangle après). */}
+        <Chevron open={false} direction="right" />
+        <span className="font-serif">{bandeauAction.label}</span>
+      </button>
+    )
+  }
+
   if (status === 4 && awaitingOwnerTieBreak) {
     const tiedProposals = proposals.filter((p) => tiedLeaderIds.has(p.id))
+    // Mode panneau (colonne du SectionMenu, phases 1-5) : l'entrée «
+    // Départage » nomme déjà la section, la Card et son en-tête disparaissent
+    // — chaque choix reprend l'idiome d'action du site (texte Libre
+    // Baskerville + triangle), plus le bouton plein `variant="outline"`.
+    if (panel) {
+      return (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">
+            Choisissez le vainqueur parmi les propositions à égalité.
+          </p>
+          {tiedProposals.map((proposal) => (
+            <button
+              key={proposal.id}
+              type="button"
+              onClick={() => write("resolveTie", [BigInt(proposal.id)])}
+              disabled={isPending}
+              className="flex cursor-pointer items-center gap-2 text-left disabled:cursor-default disabled:opacity-50"
+            >
+              <span className="font-serif break-words">
+                #{proposal.id} — {proposal.description}
+              </span>
+              <Chevron open={false} direction="right" />
+            </button>
+          ))}
+        </div>
+      )
+    }
     return (
       <Card>
         <CardHeader>
@@ -78,14 +143,27 @@ const AdminPanel = ({ votingAddress, status, awaitingOwnerTieBreak, tiedLeaderId
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Gestion des phases</CardTitle>
-        <CardDescription>Réservé au propriétaire du contrat</CardDescription>
-      </CardHeader>
+      {/* En mode panneau, le SectionMenu porte déjà le nom « Gestion des
+          phases » : on retire l'en-tête pour ne pas le redire, comme les
+          autres sections de la colonne. */}
+      {!panel && (
+        <CardHeader>
+          <CardTitle>Gestion des phases</CardTitle>
+        </CardHeader>
+      )}
       <CardContent>
-        <Button onClick={() => write(action.fn)} disabled={isPending}>
-          {action.label}
-        </Button>
+        {/* Triangle AVANT le texte, comme le bouton bandeau : une transition de
+            phase lit comme un « avancer » (▶ …), à rebours des actions de saisie
+            (Voter/Déposer) dont le triangle suit le texte. */}
+        <button
+          type="button"
+          onClick={() => write(action.fn)}
+          disabled={isPending}
+          className="flex cursor-pointer items-center gap-2 text-left disabled:cursor-default disabled:opacity-50"
+        >
+          <Chevron open={false} direction="right" />
+          <span className="font-serif">{action.label}</span>
+        </button>
       </CardContent>
     </Card>
   )

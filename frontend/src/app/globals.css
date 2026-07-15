@@ -7,9 +7,16 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  /* Libre Baskerville porte tout, texte courant comme titres : Ethereal, avec
+     ses 56 glyphes (ni accent ni chiffre), ne tient que le logotype du header. */
+  --font-sans: var(--font-libre);
+  --font-serif: var(--font-libre);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-libre);
+  --font-ethereal: var(--font-ethereal);
+  /* Kanit porte les VALEURS (phase, rôle, compte, bloc...), Libre Baskerville
+     tout le reste : le libellé bleu nomme, Kanit informe. */
+  --font-kanit: var(--font-kanit);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,24 +56,26 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Fond général : très légèrement tiré vers le cyan électrique (#61EFF2),
+     dont la teinte oklch est ~195. */
+  --background: oklch(0.978 0.010 213);
+  --foreground: oklch(0.271 0.041 249.6);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.271 0.041 249.6);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.271 0.041 249.6);
+  --primary: oklch(0.598 0.166 255.5);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.572 0.097 187.5);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.974 0.008 241.7);
+  --muted-foreground: oklch(0.540 0.041 248.6);
+  --accent: oklch(0.93 0.03 255.5);
+  --accent-foreground: oklch(0.271 0.041 249.6);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.913 0.019 243.0);
+  --input: oklch(0.913 0.019 243.0);
+  --ring: oklch(0.483 0.149 256.8);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -81,6 +90,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* La palette brute de la scène (azur, turquoise, cyan…) NE VIT PAS ici :
+     Lightning CSS élague toute propriété personnalisée qu'aucune règle CSS
+     n'utilise, et nos usages sont des attributs SVG écrits en JSX, invisibles
+     pour lui — elles étaient purement et simplement absentes du CSS servi.
+     Elles sont donc des constantes TypeScript, cf. src/lib/palette.ts. */
 }
 
 .dark {
@@ -128,3 +142,86 @@
     @apply font-sans;
   }
 }
+
+/* Le libellé de section : petites capitales bleutées, la grammaire de repli du
+   site tout entier (bandeau, cartes, panneaux). Une seule déclaration, sans
+   quoi la même ligne serait recopiée dans chaque composant.
+   Son halo est celui du haut de l'écran : la même encre azur que l'ombre du
+   pied de page (rgba(26,92,176,·)), portée VERS LE BAS puisque le texte est
+   éclairé d'au-dessus. Écrit en dur, pas en variable CSS : Lightning CSS élague
+   toute propriété personnalisée qu'aucune règle n'utilise (cf. palette.ts). */
+.label-caps {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #709fbf;
+  /* Le halo : une ombre PORTEE, jamais un fond. Deux nappes superposees, l'une
+     proche et dense, l'autre lointaine et lache, pour qu'elle se dissipe dans
+     le fond au lieu de s'y arreter — la meme facture que l'ombre azur du pied
+     de page, transposee au texte. Chaque decalage vertical excede la moitie de
+     son flou, sans quoi le halo remonterait au-dessus des lettres au lieu de
+     tomber dessous.
+     Un calque masque a ete essaye ici pour eteindre le halo de gauche a droite
+     (pseudo-element redessinant le libelle en encre transparente) : Chrome
+     compose une telle couche a part et lui peint un fond OPAQUE pour preserver
+     l'anticrenelage sous-pixel du texte, ce qui dessinait un rectangle clair
+     aux aretes franches. Ni l'extension du masque ni -webkit-font-smoothing ne
+     l'en dissuadent : la piste est morte, le fondu horizontal est abandonne
+     avec elle. */
+  text-shadow:
+    0 4px 7px rgba(26, 92, 176, 0.22),
+    0 8px 14px rgba(26, 92, 176, 0.11),
+    0 12px 22px rgba(26, 92, 176, 0.05);
+}
+
+/* La VALEUR : ce que le libellé bleu annonce (la phase, le rôle, le compte, le
+   bloc d'ajout...). Kanit, en graisse legere et d'un corps un rien superieur a
+   celui du libelle : le dessin geometrique de Kanit tient la lecture sans avoir
+   besoin de peser, et sa hauteur d'x, plus grande que celle de Libre
+   Baskerville, demande a etre servie. Une seule declaration, comme pour
+   .label-caps : un ecran ne redit ni le corps ni la graisse. */
+.value-kanit {
+  font-family: var(--font-kanit);
+  font-weight: 300;
+  font-size: 1.02rem;
+  /* L'entre-deux des graisses. Kanit n'est PAS une police variable : Google n'en
+     sert que des coupes fixes (300, 400...), et le navigateur ne fabrique aucun
+     intermediaire, il se rabat sur la plus proche — demander 350 rend exactement
+     le 300. Pour peser un peu plus sans passer au 400, on epaissit le trace
+     lui-meme d'une fraction de pixel, dans l'encre du texte. */
+  -webkit-text-stroke: 0.15px currentColor;
+}
+
+/* Reflet du canal de participation : une lame de lumière remonte la portion
+   remplie, comme les étincelles qui courent le long des rails de la chaîne
+   d'inscription (phase 0), mais en pur CSS (le canal est une div, pas une scène
+   rAF). La classe est une vraie RÈGLE : sans elle, Lightning CSS élaguerait la
+   @keyframes qu'aucune règle n'utiliserait (même piège que les variables de
+   scène). La pause en fin de cycle rend le passage rare plutôt que mécanique. */
+@keyframes participation-sheen {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-400%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(-400%);
+    opacity: 0;
+  }
+}
+.participation-sheen {
+  animation: participation-sheen 7s ease-in-out infinite;
+}
+
+
+
+
+
+

@@ -6,6 +6,7 @@ import { isAddress, parseAbiItem, type Address } from "viem"
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import Voting from "@/components/Voting"
 import { factoryAbi, factoryAddress, factoryDeploymentBlock } from "@/constants"
+import { getLogsChunked } from "@/lib/getLogsChunked"
 
 const votingCreatedEvent = parseAbiItem(
   "event VotingCreated(address indexed voting, address indexed owner, string subject)"
@@ -29,7 +30,7 @@ const ErrorCard = () => (
 const LoadingCard = () => (
   <Card className="mx-auto mt-16 max-w-md animate-pulse">
     <CardHeader>
-      <CardTitle>Chargement...</CardTitle>
+      <CardTitle>Chargement…</CardTitle>
     </CardHeader>
   </Card>
 )
@@ -72,14 +73,13 @@ const VoteRoute = ({ addressParam }: VoteRouteProps) => {
     if (!publicClient || !votingAddress || isFromFactoryQuery.data !== true) return
     let cancelled = false
 
-    publicClient
-      .getLogs({
-        address: factoryAddress,
-        event: votingCreatedEvent,
-        args: { voting: votingAddress },
-        fromBlock: factoryDeploymentBlock,
-        toBlock: "latest",
-      })
+    getLogsChunked(publicClient, {
+      address: factoryAddress,
+      event: votingCreatedEvent,
+      args: { voting: votingAddress },
+      fromBlock: factoryDeploymentBlock,
+      toBlock: "latest",
+    })
       .then((logs) => {
         if (cancelled) return
         const block = logs[0]?.blockNumber

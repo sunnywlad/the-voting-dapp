@@ -3,6 +3,7 @@
 import { useCallback } from "react"
 import { parseAbiItem, type Address } from "viem"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
+import { getLogsChunked } from "@/lib/getLogsChunked"
 
 const registrationRequestedEvent = parseAbiItem(
   "event RegistrationRequested(address indexed requester, string message)"
@@ -47,7 +48,7 @@ export const useRegistrationRequests = (
 ): RegistrationRequestsResult => {
   const fetchRequests = useCallback(
     async (publicClient: PublicClient) => {
-      const logs = await publicClient.getLogs({
+      const logs = await getLogsChunked(publicClient, {
         address: votingAddress,
         event: registrationRequestedEvent,
         fromBlock: deploymentBlock,

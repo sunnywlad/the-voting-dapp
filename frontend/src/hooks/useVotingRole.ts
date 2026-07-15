@@ -4,18 +4,26 @@ import { useAccount, useReadContract } from "wagmi"
 import type { Address } from "viem"
 import { contractAbi } from "@/constants"
 
-// Libellés français des 6 phases du workflow (ordre = valeur de l'enum WorkflowStatus).
+// Libellés français des 6 phases du workflow (ordre = valeur de l'enum
+// WorkflowStatus). Volontairement COURTS et parallèles (dépôt ouvert/clos, vote
+// ouvert/clos) : le bandeau les pose dans une colonne 33vw à côté du rôle
+// « Propriétaire · Électeur », et un libellé long (l'ancien « Fin de la session
+// de vote ») poussait Phase et Rôle sur deux lignes. Le vocabulaire « dépôt »
+// fait écho à l'entrée d'action « Déposer » du SectionMenu.
 export const WORKFLOW_STATUS_LABELS = [
-  "Enregistrement des électeurs",
-  "Enregistrement des propositions",
-  "Fin de l'enregistrement des propositions",
-  "Session de vote",
-  "Fin de la session de vote",
-  "Votes comptabilisés",
+  "Inscription",
+  "Dépôt ouvert",
+  "Dépôt clos",
+  "Vote ouvert",
+  "Vote clos",
+  "Votes comptés",
 ] as const
 
 export type VotingRole = {
   isOwner: boolean
+  // Adresse du propriétaire, pas seulement le booléen : la chaîne
+  // d'inscription la signale nommément parmi les électeurs.
+  owner: Address | undefined
   isVoter: boolean
   hasVoted: boolean
   votedProposalId: number | undefined
@@ -121,6 +129,7 @@ export const useVotingRole = (votingAddress: Address): VotingRole => {
 
   return {
     isOwner,
+    owner: ownerQuery.data,
     isVoter,
     hasVoted,
     votedProposalId,

@@ -1,20 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 
 import Header from "@/components/Header"
 import { Toaster } from "@/components/ui/sonner"
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import { ethereal, kanit, libreBaskerville } from "@/lib/fonts"
 
 export const metadata: Metadata = {
   title: "Projet3 Voting",
@@ -29,12 +19,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${ethereal.variable} ${kanit.variable} ${libreBaskerville.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      {/* Le Header est FIXE en bas : il sort du flux, d'où la réserve de
+          hauteur en bas du body pour que le dernier contenu ne passe jamais
+          dessous. */}
+      <body className="flex min-h-full flex-col pb-24">
         <Providers>
-          <Header />
           {children}
+          <Header />
           <Toaster />
         </Providers>
       </body>
