@@ -8,6 +8,7 @@ résultat reste consultable par tous, avec ou sans portefeuille.
 - **Réseau** : Sepolia
 - **Factory (vérifiée)** : [`0x38b06dFefFE69d064C602D028e00cDb5406b27f8`](https://sepolia.etherscan.io/address/0x38b06dFefFE69d064C602D028e00cDb5406b27f8#code)
 - **Implémentation clonée (vérifiée)** : [`0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36`](https://sepolia.etherscan.io/address/0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36#code)
+- **Annexes dans docs** : memory.md du projet, journal.md écrit par l'IA au fur et à mesure, architecture.md écrit au préalable à partir des cours, avant de démarrer le projet
 
 ## Sommaire
 
@@ -155,7 +156,7 @@ Chaque choix écrit et motivé dans la natspec (cohérente avec les commentaires
 
 ---
 
-## Partie 3. Méthode développeur et IA
+## Partie 3. Méthode de travail développeur et IA
 
 Projet explicitement à construire avec l'IA
 
