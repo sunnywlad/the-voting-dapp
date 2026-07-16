@@ -11,8 +11,7 @@ résultat reste consultable par tous, avec ou sans portefeuille.
 - **Annexes dans docs** : memory.md du projet, journal.md écrit par l'IA au fur et à mesure, architecture.md écrit au préalable à partir des cours, avant de démarrer le projet
 - **Prototypes** : les artefacts d'animation sont accessible dans design
 
-- **Vidéos de présentation Loom** : plusieurs vidéos car limitation à 5min par vidéo, et les temps de chargement de Metamask/Sepolia allongent chaque vidéo
-https://www.loom.com/share/7610ff0f0c7146438565f8b2a1da714d
+- **Vidéos de présentation Loom** : https://www.loom.com/share/548da9e676704bbb905ffbf5431eb925
 
 
 ## Sommaire
