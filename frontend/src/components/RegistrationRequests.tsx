@@ -2,7 +2,7 @@
 
 import type { Address } from "viem"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Chevron } from "@/components/VoterList"
 import RetryAlert from "@/components/RetryAlert"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
 import type { RegistrationRequest } from "@/hooks/useRegistrationRequests"
@@ -17,6 +17,10 @@ type RegistrationRequestsProps = {
   refetch: () => void
   // cf. AddVoter : notifie Voting AVANT l'envoi, pour peupler `inFlight`.
   onSubmitted?: (address: Address) => void
+  // Mode panneau (colonne du SectionMenu, phase 0, owner) : l'entrée «
+  // Demandes » du menu nomme déjà la section, l'en-tête de carte disparaît
+  // donc — même grammaire que AddVoter/VoterList.
+  panel?: boolean
 }
 
 /**
@@ -35,6 +39,7 @@ const RegistrationRequests = ({
   registeredVoters,
   refetch,
   onSubmitted,
+  panel = false,
 }: RegistrationRequestsProps) => {
   const { write, isPending } = useVotingWrite(votingAddress, refetch)
 
@@ -45,9 +50,11 @@ const RegistrationRequests = ({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Demandes d&apos;enregistrement</CardTitle>
-      </CardHeader>
+      {!panel && (
+        <CardHeader>
+          <CardTitle>Demandes d&apos;enregistrement</CardTitle>
+        </CardHeader>
+      )}
       <CardContent className="flex flex-col gap-2">
         {/*
           isError et "liste vide" sont deux affirmations distinctes : un échec
@@ -80,16 +87,21 @@ const RegistrationRequests = ({
                 <p className="text-sm text-muted-foreground">{request.message}</p>
               )}
             </div>
-            <Button
-              size="sm"
+            {/* Même idiome de saisie que AddVoter/VotePanel : texte Libre
+                Baskerville + triangle couché APRÈS le texte, jamais un bouton
+                plein. */}
+            <button
+              type="button"
               onClick={() => {
                 onSubmitted?.(request.requester)
                 write("addVoter", [request.requester])
               }}
               disabled={isPending}
+              className="flex cursor-pointer items-center gap-2 disabled:cursor-default disabled:opacity-50"
             >
-              Ajouter
-            </Button>
+              <span className="font-serif">Ajouter</span>
+              <Chevron open={false} direction="right" />
+            </button>
           </div>
         ))}
       </CardContent>

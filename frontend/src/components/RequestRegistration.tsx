@@ -4,7 +4,7 @@ import { useState } from "react"
 import type { Address } from "viem"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { Chevron } from "@/components/VoterList"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
 
 const MAX_REQUEST_MESSAGE_LENGTH = 140
@@ -14,6 +14,10 @@ type RequestRegistrationProps = {
   status: number | undefined
   hasRequested: boolean
   refetch: () => void
+  // Mode panneau (colonne du SectionMenu, phase 0, connecté ni owner ni
+  // électeur) : l'entrée « Demander » du menu nomme déjà la section,
+  // l'en-tête de carte disparaît donc — même grammaire que AddVoter.
+  panel?: boolean
 }
 
 /**
@@ -28,7 +32,13 @@ type RequestRegistrationProps = {
  * RegistrationRequested filtrés sur l'adresse connectée, pas d'une lecture
  * de storage.
  */
-const RequestRegistration = ({ votingAddress, status, hasRequested, refetch }: RequestRegistrationProps) => {
+const RequestRegistration = ({
+  votingAddress,
+  status,
+  hasRequested,
+  refetch,
+  panel = false,
+}: RequestRegistrationProps) => {
   const [message, setMessage] = useState("")
   const { write, isPending } = useVotingWrite(votingAddress, () => {
     setMessage("")
@@ -40,12 +50,16 @@ const RequestRegistration = ({ votingAddress, status, hasRequested, refetch }: R
   if (hasRequested) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle>Demande envoyée</CardTitle>
-          <CardDescription>
+        {!panel && (
+          <CardHeader>
+            <CardTitle>Demande envoyée</CardTitle>
+          </CardHeader>
+        )}
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
             Votre demande d&apos;enregistrement a été transmise au propriétaire du vote.
-          </CardDescription>
-        </CardHeader>
+          </p>
+        </CardContent>
       </Card>
     )
   }
@@ -60,11 +74,33 @@ const RequestRegistration = ({ votingAddress, status, hasRequested, refetch }: R
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Demander à être électeur</CardTitle>
-        <CardDescription>Un message optionnel à l&apos;attention du propriétaire</CardDescription>
-      </CardHeader>
+      {!panel && (
+        <CardHeader>
+          <CardTitle>Demander à être électeur</CardTitle>
+          <CardDescription>Un message optionnel à l&apos;attention du propriétaire</CardDescription>
+        </CardHeader>
+      )}
       <CardContent className="flex flex-col gap-2">
+        {/* En mode panneau, l'entrée « Demander » du menu nomme déjà la
+            section : la précision sur le message facultatif redevient un
+            simple paragraphe de corps, à la place de la CardDescription
+            retirée avec l'en-tête. */}
+        {panel && (
+          <p className="text-sm text-muted-foreground">
+            Un message optionnel à l&apos;attention du propriétaire.
+          </p>
+        )}
+        {/* Le déclencheur « Demander » + triangle AU-DESSUS du champ, même
+            idiome de saisie que Voter/Ajouter — jamais un bouton plein. */}
+        <button
+          type="button"
+          onClick={handleRequest}
+          disabled={isPending || !isValid}
+          className="flex cursor-pointer items-center gap-2 self-start disabled:cursor-default disabled:opacity-50"
+        >
+          <span className="font-serif">Demander</span>
+          <Chevron open={false} direction="right" />
+        </button>
         <Input
           placeholder="Message (facultatif)"
           value={message}
@@ -75,9 +111,6 @@ const RequestRegistration = ({ votingAddress, status, hasRequested, refetch }: R
         <p className="text-xs text-muted-foreground">
           {messageBytes} / {MAX_REQUEST_MESSAGE_LENGTH}
         </p>
-        <Button onClick={handleRequest} disabled={isPending || !isValid}>
-          Demander à être électeur
-        </Button>
       </CardContent>
     </Card>
   )

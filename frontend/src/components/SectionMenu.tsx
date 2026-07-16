@@ -3,16 +3,32 @@
 import SectionLabel from "@/components/SectionLabel"
 import { PALETTE } from "@/lib/palette"
 
-// Les six sections possibles des phases 1-3, jamais plus : DÉPOSER et VOTER
-// sont conditionnelles (rôle et phase pour DÉPOSER, rôle et phase pour VOTER),
-// les trois autres (propositions, électeurs, recherche) toujours présentes.
+// Les sections possibles des phases 0-5 : DÉPOSER et VOTER sont conditionnelles
+// (rôle et phase pour DÉPOSER, rôle et phase pour VOTER), ÉLECTEURS et
+// RECHERCHER toujours présentes. PROPOSITIONS ne l'est qu'à partir de la
+// phase 1 (`showProposals`, cf. Voting.tsx) : la phase 0 n'a encore aucune
+// proposition, l'entrée disparaît alors entièrement. AJOUTER et DEMANDER
+// (phase 0 seulement) occupent la même place de proue que Déposer/Voter — ils
+// s'excluent tous les cinq entre eux (jamais deux vraies à la fois : ce sont
+// les cinq actions "de tête" successives des phases 0 à 3). DEMANDES (phase 0,
+// owner) rejoint les sections à information, juste après Électeurs.
 // "Gestion des phases" a quitté ce menu : elle se pose désormais dans le
 // bandeau (AdminPanel en mode `bandeau`, cf. Voting.tsx), un seul bouton ne
 // méritait plus un intitulé de menu à lui seul. Une sélection devenue
 // impossible (électeur qui n'en est plus un, phase qui change) ne peut pas
 // survivre : Voting.tsx recalcule la sélection effective à chaque rendu, cf.
 // son commentaire sur `effectiveSection`.
-export type SectionId = "deposit" | "proposals" | "voters" | "search" | "vote" | "tiebreak" | "result"
+export type SectionId =
+  | "deposit"
+  | "proposals"
+  | "voters"
+  | "search"
+  | "vote"
+  | "tiebreak"
+  | "result"
+  | "addvoter"
+  | "request"
+  | "requests"
 
 type SectionMenuProps = {
   selected: SectionId
@@ -33,8 +49,29 @@ type SectionMenuProps = {
   // Voting.tsx) : dernière étape de proue, mutuellement exclusive des trois
   // précédentes (aucune phase ne recouvre deux de ces quatre statuts).
   showResult: boolean
+  // Ajouter (owner, phase 0 seulement, `status === 0 && isOwner`) : même place
+  // de proue que Déposer/Voter/Départage/Résultat, mutuellement exclusive
+  // d'elles (aucune phase ne recouvre deux de ces cinq statuts).
+  showAddVoter: boolean
+  // Demander (connecté ni owner ni électeur, phase 0 seulement, `status === 0
+  // && !isOwner && !isVoter`) : même place de proue, exclusive de showAddVoter
+  // (un connecté est owner ou ne l'est pas, jamais les deux à la fois côté
+  // affichage de cette entrée).
+  showRequest: boolean
+  // Demandes (owner, phase 0 seulement) : section à INFORMATION comme
+  // Électeurs/Rechercher, pas une action de tête — posée juste après
+  // Électeurs, jamais en proue.
+  showRequests: boolean
+  // Propositions n'existe qu'à partir de la phase 1 (aucune proposition
+  // possible en phase 0, RegisteringVoters) : Voting.tsx calcule ce booléen
+  // (`status !== 0`, ou plus précisément `isMenuLayout`), le menu ne connaît
+  // plus le statut lui-même.
+  showProposals: boolean
   proposalsCount: number
   votersCount: number
+  // Nombre de demandes d'enregistrement EN ATTENTE (demandes moins électeurs
+  // déjà enregistrés, cf. RegistrationRequests) : ne sert que showRequests.
+  requestsCount?: number
   // Les propositions déposées par l'utilisateur LUI-MÊME (getVoter), pas celles
   // du vote : c'est ce que l'entrée "Déposer" a à dire. Le plafond de 3 n'y est
   // pas rappelé — il ne se signale qu'une fois atteint, dans le panneau.
@@ -93,15 +130,23 @@ const SectionMenu = ({
   showVote,
   showTieBreak,
   showResult,
+  showAddVoter,
+  showRequest,
+  showRequests,
+  showProposals,
   proposalsCount,
   votersCount,
+  requestsCount,
   myProposalsCount,
   votedLabel,
 }: SectionMenuProps) => {
-  // Cliquer l'entrée déjà active ne referme rien (les phases 1-2 n'ont pas
-  // d'état "rien d'ouvert") : elle ramène à l'action principale de la phase.
-  // Le défaut suit `showDeposit` puis `showVote` puis `showTieBreak` puis
-  // `showResult`, même règle que dans Voting.tsx.
+  // Cliquer l'entrée déjà active ne referme rien (aucune phase n'a d'état
+  // "rien d'ouvert") : elle ramène à l'action principale de la phase. Le
+  // défaut suit `showDeposit` puis `showVote` puis `showTieBreak` puis
+  // `showResult` puis `showAddVoter` puis `showRequest`, même règle que dans
+  // Voting.tsx. Si aucune des six n'est vraie (électeur non-owner en phase 0,
+  // ou aucune proposition en phase 0), on retombe sur Propositions quand elle
+  // existe, sinon sur Électeurs (seule section à information qui reste).
   const defaultId: SectionId = showDeposit
     ? "deposit"
     : showVote
@@ -110,7 +155,13 @@ const SectionMenu = ({
         ? "tiebreak"
         : showResult
           ? "result"
-          : "proposals"
+          : showAddVoter
+            ? "addvoter"
+            : showRequest
+              ? "request"
+              : showProposals
+                ? "proposals"
+                : "voters"
 
   const handleClick = (id: SectionId) => {
     onSelect(id === selected ? defaultId : id)
@@ -119,8 +170,25 @@ const SectionMenu = ({
   return (
     <nav className="flex flex-wrap items-baseline gap-x-8 gap-y-2 px-4 font-serif">
       {/* L'entrée d'ACTION de la phase vient toujours en tête (la plus à
-          gauche) : « Déposer » en phase 1, « Voter » en phase 3 — les deux
-          s'excluent, elles occupent la même place de proue. */}
+          gauche) : « Ajouter »/« Demander » en phase 0, « Déposer » en phase 1,
+          « Voter » en phase 3 — les cinq s'excluent, elles occupent la même
+          place de proue. */}
+      {showAddVoter && (
+        <Entry
+          id="addvoter"
+          label="Ajouter"
+          selected={selected === "addvoter"}
+          onClick={handleClick}
+        />
+      )}
+      {showRequest && (
+        <Entry
+          id="request"
+          label="Demander"
+          selected={selected === "request"}
+          onClick={handleClick}
+        />
+      )}
       {showDeposit && (
         <Entry
           id="deposit"
@@ -155,13 +223,15 @@ const SectionMenu = ({
           onClick={handleClick}
         />
       )}
-      <Entry
-        id="proposals"
-        label="Propositions"
-        count={proposalsCount}
-        selected={selected === "proposals"}
-        onClick={handleClick}
-      />
+      {showProposals && (
+        <Entry
+          id="proposals"
+          label="Propositions"
+          count={proposalsCount}
+          selected={selected === "proposals"}
+          onClick={handleClick}
+        />
+      )}
       <Entry
         id="voters"
         label="Électeurs"
@@ -169,6 +239,15 @@ const SectionMenu = ({
         selected={selected === "voters"}
         onClick={handleClick}
       />
+      {showRequests && (
+        <Entry
+          id="requests"
+          label="Demandes"
+          count={requestsCount}
+          selected={selected === "requests"}
+          onClick={handleClick}
+        />
+      )}
       <Entry id="search" label="Rechercher" selected={selected === "search"} onClick={handleClick} />
     </nav>
   )

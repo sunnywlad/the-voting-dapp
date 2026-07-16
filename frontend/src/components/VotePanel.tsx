@@ -13,7 +13,11 @@ type VotePanelProps = {
   status: number | undefined
   hasVoted: boolean
   votedProposalId: number | undefined
-  proposalsCount: number | undefined
+  // Ids réels des propositions listées (event-DB, GENESIS 0 exclue) : la
+  // validation se fait par appartenance, jamais par borne sur la longueur —
+  // les ids commencent à 1, une borne `< length` rejetait le dernier id
+  // affiché et acceptait GENESIS.
+  proposalIds: number[] | undefined
   // Ensemble des propositions votables au tour courant (previousWinningCount,
   // cf. useProposals) : `undefined` au tour 1, aucune restriction. Ce panneau
   // ne liste rien avec, il se contente d'un avis sobre en tour de départage —
@@ -38,7 +42,7 @@ const VotePanel = ({
   status,
   hasVoted,
   votedProposalId,
-  proposalsCount,
+  proposalIds,
   eligibleProposalIds,
   currentRound,
   refetch,
@@ -49,17 +53,15 @@ const VotePanel = ({
 
   if (status !== 3) return null
 
-  // Validation côté client : entier, borné par le nombre de propositions
-  // (0 <= id < proposalsCount). Le revert reste le filet pour l'inéligibilité
-  // au tour de départage (NotATiedProposal), qu'on ne peut pas vérifier ici
-  // sans connaître le détail des propositions.
+  // Validation côté client : l'id saisi doit être un entier PRÉSENT dans la
+  // liste des propositions affichées. Le revert reste le filet pour
+  // l'inéligibilité au tour de départage (NotATiedProposal).
   const parsedId = idInput.trim() === "" ? undefined : Number(idInput)
   const isValidId =
     parsedId !== undefined &&
     Number.isInteger(parsedId) &&
-    parsedId >= 0 &&
-    proposalsCount !== undefined &&
-    parsedId < proposalsCount
+    proposalIds !== undefined &&
+    proposalIds.includes(parsedId)
 
   const handleVote = () => {
     if (!isValidId) return

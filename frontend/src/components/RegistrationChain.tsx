@@ -40,7 +40,12 @@ const MAX_ROW_STEP = 190
 const LERP_K = 0.09
 const APPEAR = 0.2
 const VANISH = 0.2
-const GENESIS_FILL = "#c3ccd6" // gris clair du point de genèse (déploiement), à régler à l'œil
+// Point de genèse (déploiement) : MÊME structure lumineuse qu'un électeur
+// (dégradé radial + dotGlow), seule la couleur diffère — un gris. Trois stops
+// calqués sur voterGrad (cœur clair → teinte → bord soutenu), à régler à l'œil.
+const GENESIS_CORE = "#f1f4f7"
+const GENESIS_FILL = "#c3ccd6"
+const GENESIS_EDGE = "#93a1b0"
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -657,6 +662,11 @@ const RegistrationChain = ({
                 <stop offset="45%" stopColor={PALETTE.cyan} />
                 <stop offset="100%" stopColor={PALETTE.electric} />
               </radialGradient>
+              <radialGradient id="genesisGrad">
+                <stop offset="0%" stopColor={GENESIS_CORE} />
+                <stop offset="45%" stopColor={GENESIS_FILL} />
+                <stop offset="100%" stopColor={GENESIS_EDGE} />
+              </radialGradient>
               <radialGradient id="sparkGrad">
                 <stop offset="0%" stopColor={PALETTE.white} />
                 <stop offset="30%" stopColor={PALETTE.cyan} />
@@ -719,10 +729,10 @@ const RegistrationChain = ({
                           cy={pos.y}
                           r={DOT_R}
                           className="cursor-pointer"
-                          fill={d.deployment ? GENESIS_FILL : d.strokeOnly ? "none" : "url(#voterGrad)"}
+                          fill={d.deployment ? "url(#genesisGrad)" : d.strokeOnly ? "none" : "url(#voterGrad)"}
                           stroke={!d.deployment && d.strokeOnly ? PALETTE.inkMuted : undefined}
                           strokeWidth={!d.deployment && d.strokeOnly ? 1.2 : undefined}
-                          filter={d.deployment || d.strokeOnly ? undefined : "url(#dotGlow)"}
+                          filter={d.strokeOnly ? undefined : "url(#dotGlow)"}
                           opacity={!d.deployment && d.strokeOnly ? 0.75 : d.opacity}
                           tabIndex={0}
                           role="button"

@@ -233,13 +233,19 @@ const PlasmaGlobe = ({
       const angle = (i / n) * Math.PI * 2 - Math.PI / 2 + (i % 2) * 0.07
       const dist = ring * (0.82 + ((i * 37) % 23) / 60)
       const x = CX + Math.cos(angle) * dist
-      const y = CY + Math.sin(angle) * dist * 0.88
+      const rawY = CY + Math.sin(angle) * dist * 0.88
 
       // rayon : 9 px fixes tant qu'aucune voix n'est comptée (status 1/2),
       // sinon plancher 6 px + amplitude 20 px selon le ratio de voix élevé à γ.
       const baseR = withVotes ? 6 + 20 * Math.pow(p.currentRoundVoteCount / max, gamma) : 9
       const isWinner = mode === "tallied" && winnerId !== undefined && p.id === winnerId
       const targetRadius = baseR * (isWinner ? 1.35 : 1)
+      // L'ancre reste sous le sommet du viewBox quel que soit l'effectif : à
+      // n=1 (vue restreinte du gagnant), angle -π/2 + gagnant ×1,35 + halo
+      // (+6, trait ≤2) + flottement ±FLOAT_AMP franchissaient y=0 et le svg
+      // tronquait le nœud. Clamp à froid, les constantes de mouvement sont
+      // intouchées.
+      const y = Math.max(rawY, targetRadius + 7 + FLOAT_AMP + 2)
       const dim = mode === "tallied" && !isWinner
       // leaders à égalité cerclés : quand l'owner doit encore trancher (status
       // 4 + awaitingOwnerTieBreak), sa décision porte sur exactement ceux-là.

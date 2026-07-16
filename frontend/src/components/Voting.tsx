@@ -169,6 +169,16 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
       )
   )
 
+  // Nombre de demandes d'enregistrement EN ATTENTE : mêmes retranchement que
+  // RegistrationRequests (une demande jamais "consommée" par addVoter reste
+  // dans les logs, cf. son commentaire) — sert au compte Kanit de l'entrée «
+  // Demandes » du menu, calculé ici pour ne pas dupliquer la lecture des
+  // votants dans le composant.
+  const registeredVotersLower = new Set(votersQuery.voters.map((v) => v.toLowerCase()))
+  const pendingRequestsCount = registrationRequestsQuery.requests.filter(
+    (r) => !registeredVotersLower.has(r.requester.toLowerCase())
+  ).length
+
   // Owner et électeur ne s'excluent pas côté contrat (l'owner peut s'inscrire
   // lui-même) : les deux mentions coexistent donc dans le bandeau.
   const roleLabel =
@@ -224,6 +234,18 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
   const canTieBreak = status === 4 && awaitingOwnerTieBreak && isOwner
   // Résultat n'a de sens qu'en phase 5 (VotesTallied), ouvert à tout connecté.
   const canResult = status === 5
+  // Ajouter (owner) et Demander (connecté ni owner ni électeur) n'ont de sens
+  // qu'en phase 0 (RegisteringVoters) : addVoter/requestRegistration revert
+  // hors de cette phase côté contrat (cf. AddVoter/RequestRegistration).
+  const canAddVoter = status === 0 && isOwner
+  const canRequestRegistration = status === 0 && !isOwner && !isVoter
+  // Demandes (owner) : même garde que RegistrationRequests, section à
+  // information plutôt qu'action de tête.
+  const canSeeRequests = status === 0 && isOwner
+  // Propositions n'existe qu'à partir de la phase 1 : en phase 0 aucune
+  // proposition n'est encore possible, l'entrée disparaît du menu ET ne peut
+  // jamais devenir la section effective.
+  const showProposals = isMenuLayout
   const defaultSection: SectionId = canDeposit
     ? "deposit"
     : canVote
@@ -232,31 +254,45 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
         ? "tiebreak"
         : canResult
           ? "result"
-          : "proposals"
+          : canAddVoter
+            ? "addvoter"
+            : canRequestRegistration
+              ? "request"
+              : showProposals
+                ? "proposals"
+                : "voters"
   const rawSection: SectionId = selectedSection ?? defaultSection
   // Filet de sécurité : une section mémorisée peut ne plus être valable pour
   // le rôle courant (ex. "deposit" choisi puis perte du rôle électeur après
   // un changement de compte connecté, ou passage de la phase 1 à la phase 2,
   // ou "vote" choisi puis sortie de la phase 3, ou "tiebreak"/"result" choisi
-  // puis changement de phase ou de rôle) — on retombe alors sur le défaut de
-  // la phase plutôt que de laisser la colonne vide, ce qui n'est jamais permis
-  // en phases 1-5. "phases" a disparu du menu, plus de garde à faire pour elle.
+  // puis changement de phase ou de rôle, ou "addvoter"/"request"/"requests"
+  // choisi puis sortie de la phase 0 ou perte du rôle qui l'autorisait) — on
+  // retombe alors sur le défaut de la phase plutôt que de laisser la colonne
+  // vide, ce qui n'est jamais permis en phases 0-5. "phases" a disparu du
+  // menu, plus de garde à faire pour elle.
   const effectiveSection: SectionId =
     (rawSection === "deposit" && !canDeposit) ||
     (rawSection === "vote" && !canVote) ||
     (rawSection === "tiebreak" && !canTieBreak) ||
-    (rawSection === "result" && !canResult)
+    (rawSection === "result" && !canResult) ||
+    (rawSection === "addvoter" && !canAddVoter) ||
+    (rawSection === "request" && !canRequestRegistration) ||
+    (rawSection === "requests" && !canSeeRequests) ||
+    (rawSection === "proposals" && !showProposals)
       ? defaultSection
       : rawSection
 
-  // Sections à liste, seules éligibles au plein écran (Déposer est un formulaire,
-  // Phases un panneau owner). Le plein écran n'a de sens qu'en phases 1-5, où le
-  // globe occupe les deux tiers de gauche.
+  // Sections à liste, seules éligibles au plein écran (Déposer/Ajouter/Demander
+  // sont des formulaires, Départage/Résultat des panneaux owner/public). Le
+  // plein écran n'a de sens qu'en phases 0-5, où la scène (chaîne ou globe)
+  // occupe les deux tiers de gauche.
   const isListSection =
     effectiveSection === "proposals" ||
     effectiveSection === "voters" ||
-    effectiveSection === "search"
-  const showFullWidth = isMenuLayout && listFullWidth && isListSection
+    effectiveSection === "search" ||
+    effectiveSection === "requests"
+  const showFullWidth = (status === 0 || isMenuLayout) && listFullWidth && isListSection
 
   // Le plein écran ne survit pas à un passage par une section SANS liste
   // (Déposer, Phases : l'animation y reprend le dessus). Sans ce reset, revenir
@@ -422,71 +458,6 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
   // écrit à partir d'`isMenuLayout` pour ne pas répéter la liste des phases.
   const isSceneLayout = status === 0 || isMenuLayout
 
-  // VoterPanel, extrait à part : en phase 1 il devient la TÊTE de colonne (son
-  // action — proposer — prime sur tout le reste), alors que dans les autres
-  // dispositions il garde la place qu'il occupait déjà parmi les panneaux
-  // d'action. Une seule variable, jamais montée deux fois : `actionPanels`
-  // ci-dessous ne le contient plus.
-  const voterPanel = isVoter && (
-    <VoterPanel
-      votingAddress={votingAddress}
-      status={status}
-      hasVoted={hasVoted}
-      votedProposalId={votedProposalId}
-      proposalsCount={proposalsCount}
-      refetch={refetchAll}
-    />
-  )
-
-  // Panneaux d'écriture, extraits : ils sont les mêmes dans les deux
-  // dispositions (phase 0 les met à droite sous l'information, les autres
-  // phases les gardent en colonne droite), inutile de les dupliquer.
-  const actionPanels = (
-    <>
-      {/*
-        Demande d'enregistrement : réservée à un connecté qui n'est ni owner
-        ni déjà électeur, ceux-là ont déjà leur propre panneau (AdminPanel /
-        VoterPanel, ce dernier posé à part, cf. `voterPanel` ci-dessus). Le
-        composant se ferme lui-même hors phase 0.
-      */}
-      {!isOwner && !isVoter && (
-        <RequestRegistration
-          votingAddress={votingAddress}
-          status={status}
-          hasRequested={hasRequested}
-          refetch={refetchAll}
-        />
-      )}
-      {isOwner && (
-        <>
-          <AdminPanel
-            votingAddress={votingAddress}
-            status={status}
-            awaitingOwnerTieBreak={awaitingOwnerTieBreak}
-            tiedLeaderIds={proposalsQuery.tiedLeaderIds}
-            proposals={proposalsQuery.proposals}
-            refetch={refetchAll}
-          />
-          <AddVoter
-            votingAddress={votingAddress}
-            status={status}
-            refetch={refetchAll}
-            onSubmitted={handleSubmitted}
-          />
-          <RegistrationRequests
-            votingAddress={votingAddress}
-            status={status}
-            requests={registrationRequestsQuery.requests}
-            isError={registrationRequestsQuery.isError}
-            registeredVoters={votersQuery.voters}
-            refetch={refetchAll}
-            onSubmitted={handleSubmitted}
-          />
-        </>
-      )}
-    </>
-  )
-
   return (
     // Colonne flex haute d'un écran (lg uniquement) : le bandeau reste fixe en
     // haut, la grille de scène remplit le reste et c'est la SEULE colonne de
@@ -562,9 +533,12 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
             pose désormais ICI, dans la ligne de statut, en mode `bandeau`
             (aucune Card, aucun en-tête — juste le bouton). Le cas départage
             (status 4 && awaitingOwnerTieBreak) reste hors bandeau, cf.
-            AdminPanel.
+            AdminPanel. Phase 0 comprise (`isSceneLayout` plutôt que
+            `isMenuLayout`) : « Démarrer l'enregistrement des propositions »
+            rejoint ici le même geste que les transitions des phases 1-4, la
+            carte AdminPanel a quitté la colonne de droite de la phase 0.
           */}
-          {isOwner && isMenuLayout && (
+          {isOwner && isSceneLayout && (
             <AdminPanel
               votingAddress={votingAddress}
               status={status}
@@ -577,14 +551,14 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
           )}
         </div>
         {/*
-          Menu de section, phases 1-3 seulement : second rang du MÊME `<div>`
-          grid que le reste du bandeau (`lg:col-span-2` pour couvrir les deux
-          colonnes), sans bordure ni ombre qui le séparerait de ce qui
-          précède — seule l'arête `border-t` tout en haut du bandeau reste
-          marquée. La sélection remplace ici la pile de cartes repliables des
-          autres phases.
+          Menu de section, phases 0-5 : second rang du MÊME `<div>` grid que le
+          reste du bandeau (`lg:col-span-2` pour couvrir les deux colonnes),
+          sans bordure ni ombre qui le séparerait de ce qui précède — seule
+          l'arête `border-t` tout en haut du bandeau reste marquée. La
+          sélection remplace ici la pile de cartes repliables des autres
+          phases (phase 0 comprise depuis sa conversion à cette grammaire).
         */}
-        {isMenuLayout && (
+        {isSceneLayout && (
           <div className="lg:col-span-2">
             <SectionMenu
               selected={effectiveSection}
@@ -593,8 +567,13 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
               showVote={canVote}
               showTieBreak={canTieBreak}
               showResult={canResult}
+              showAddVoter={canAddVoter}
+              showRequest={canRequestRegistration}
+              showRequests={canSeeRequests}
+              showProposals={showProposals}
               proposalsCount={proposalsQuery.proposals.length}
               votersCount={votersQuery.entries.length}
+              requestsCount={pendingRequestsCount}
               myProposalsCount={proposalsCount ?? 0}
               votedLabel={
                 hasVoted && votedProposalId !== undefined ? `#${votedProposalId}` : undefined
@@ -665,113 +644,84 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                 : "lg:grid-cols-[minmax(0,33vw)_minmax(0,1fr)]"
           }`}
         >
-        {status === 0 ? (
-          <>
-            <RegistrationChain
-              entries={votersQuery.entries}
-              owner={owner}
-              requests={registrationRequestsQuery.requests}
-              registeredVoters={votersQuery.voters}
-              inFlight={inFlight.map((entry) => entry.address)}
-              isLoading={votersQuery.isLoading || registrationRequestsQuery.isLoading}
-              isError={votersQuery.isError || registrationRequestsQuery.isError}
-              refetch={refetchAll}
-              votingAddress={votingAddress}
-              deploymentBlock={deploymentBlock}
-            />
-            {/* Colonne droite de la phase 0 : même défilement propre que celle
-                des phases 1-5, pour ne pas être clippée par la grille bornée au
-                viewport (cf. le `<main>` en flex-col). Bloc (`space-y-6`), PAS
-                `flex flex-col` : un conteneur flex en `overflow:auto` ne compte
-                pas son débordement, donc ne scrolle pas (cf. la colonne des
-                phases 1-5). La chaîne d'inscription, à gauche, reste fixe. */}
-            <div className="w-full space-y-6 lg:min-h-0 lg:overflow-y-auto">
-              <VoterList
-                votingAddress={votingAddress}
-                currentRound={currentRound}
-                entries={votersQuery.entries}
-                isLoading={votersQuery.isLoading}
-                isError={votersQuery.isError}
-                refetch={refetchAll}
-                depositIdsByProposer={depositIdsByProposer}
-              />
-              <VoterSearch
-                votingAddress={votingAddress}
-                currentRound={currentRound}
-                entries={votersQuery.entries}
-                status={status}
-                votersCurrentRound={proposalsQuery.votersCurrentRound}
-                depositIdsByProposer={depositIdsByProposer}
-              />
-              {voterPanel}
-              {actionPanels}
-            </div>
-          </>
-        ) : isMenuLayout ? (
+        {isSceneLayout ? (
           <>
             {/*
-              La scène des phases 1-3 : le globe plasma. Purement
-              présentationnel, il ne fait aucun getLogs — toutes ses données
-              viennent des hooks déjà appelés ici (proposalsQuery, useVotingRole,
-              useAccount). Le SectionMenu à droite change la section affichée,
-              jamais cette zone. `status` lui est transmis tel quel : c'est le
-              globe qui décide de son propre rendu par statut (1 à 5).
+              La scène : la chaîne d'inscription en phase 0, le globe plasma
+              dans les phases 1-5. Purement présentationnelle (aucun getLogs
+              propre au globe), toutes les données viennent des hooks déjà
+              appelés ici (proposalsQuery, useVotingRole, useAccount,
+              votersQuery, registrationRequestsQuery). Le SectionMenu à droite
+              change la section affichée, jamais cette zone.
             */}
-            {/* Globe masqué en plein écran : la liste occupe alors toute la
-                largeur, plus de scène à gauche. Son démontage suspend son poll
-                de 10 s, ce qui est voulu — le plein écran est un mode de LECTURE
-                d'une longue liste, pas de veille sur les dépôts des autres. Le
-                canal de participation (phases 3 à 5) partage ce même sort :
-                posé à gauche du globe, il n'a plus de scène à border quand elle
-                disparaît. */}
-            {!showFullWidth && (
-              <div className="flex w-full items-stretch gap-3">
-                {(status === 3 || status === 4 || status === 5) && (
-                  <ParticipationCanal
-                    votedCount={proposalsQuery.currentRoundTotalVotes}
-                    totalVoters={votersQuery.voters.length}
-                  />
-                )}
-                {/* `min-w-0` : sans lui, un enfant flex garde sa largeur
-                    intrinsèque comme plancher et déborderait de la rangée au lieu
-                    de céder la place au canal — le SVG interne du globe est en
-                    `width: 100%`, il a besoin que CE conteneur, pas lui-même,
-                    porte la contrainte de largeur. */}
-                {/* Le rognage du bas VIDE du globe (aspect-[9/4] + overflow-hidden,
-                    mesuré : le contenu du SVG s'arrête à ~59 % de sa boîte 5/3.4)
-                    ne vit PLUS ici : il est descendu DANS PlasmaGlobe, autour du
-                    seul <svg>, pour que le popover d'un nœud échappe à
-                    l'overflow-hidden qui le coupait. */}
-                <div className="min-w-0 flex-1">
-                  <PlasmaGlobe
-                    proposals={proposalsQuery.proposals}
-                    status={status}
-                    currentRound={currentRound}
-                    awaitingOwnerTieBreak={awaitingOwnerTieBreak}
-                    eligibleProposalIds={proposalsQuery.eligibleProposalIds}
-                    tiedLeaderIds={proposalsQuery.tiedLeaderIds}
-                    owner={owner}
-                    account={address}
-                    votingAddress={votingAddress}
-                    isError={proposalsQuery.isError}
-                    refetch={proposalsQuery.refetch}
-                    onFocusProposal={(id) => {
-                      setSelectedSection("proposals")
-                      setFocusedProposalId(id)
-                    }}
-                  />
+            {/* Scène masquée en plein écran (chaîne ou globe) : la liste
+                occupe alors toute la largeur. Pour le globe, son démontage
+                suspend en outre son poll de 10 s, ce qui est voulu — le plein
+                écran est un mode de LECTURE d'une longue liste, pas de veille
+                sur les dépôts des autres. Le canal de participation (phases 3
+                à 5) partage ce même sort : posé à gauche du globe, il n'a plus
+                de scène à border quand elle disparaît. */}
+            {!showFullWidth &&
+              (status === 0 ? (
+                <RegistrationChain
+                  entries={votersQuery.entries}
+                  owner={owner}
+                  requests={registrationRequestsQuery.requests}
+                  registeredVoters={votersQuery.voters}
+                  inFlight={inFlight.map((entry) => entry.address)}
+                  isLoading={votersQuery.isLoading || registrationRequestsQuery.isLoading}
+                  isError={votersQuery.isError || registrationRequestsQuery.isError}
+                  refetch={refetchAll}
+                  votingAddress={votingAddress}
+                  deploymentBlock={deploymentBlock}
+                />
+              ) : (
+                <div className="flex w-full items-stretch gap-3">
+                  {(status === 3 || status === 4 || status === 5) && (
+                    <ParticipationCanal
+                      votedCount={proposalsQuery.currentRoundTotalVotes}
+                      totalVoters={votersQuery.voters.length}
+                    />
+                  )}
+                  {/* `min-w-0` : sans lui, un enfant flex garde sa largeur
+                      intrinsèque comme plancher et déborderait de la rangée au lieu
+                      de céder la place au canal — le SVG interne du globe est en
+                      `width: 100%`, il a besoin que CE conteneur, pas lui-même,
+                      porte la contrainte de largeur. */}
+                  {/* Le rognage du bas VIDE du globe (aspect-[9/4] + overflow-hidden,
+                      mesuré : le contenu du SVG s'arrête à ~59 % de sa boîte 5/3.4)
+                      ne vit PLUS ici : il est descendu DANS PlasmaGlobe, autour du
+                      seul <svg>, pour que le popover d'un nœud échappe à
+                      l'overflow-hidden qui le coupait. */}
+                  <div className="min-w-0 flex-1">
+                    <PlasmaGlobe
+                      proposals={proposalsQuery.proposals}
+                      status={status}
+                      currentRound={currentRound}
+                      awaitingOwnerTieBreak={awaitingOwnerTieBreak}
+                      eligibleProposalIds={proposalsQuery.eligibleProposalIds}
+                      tiedLeaderIds={proposalsQuery.tiedLeaderIds}
+                      owner={owner}
+                      account={address}
+                      votingAddress={votingAddress}
+                      isError={proposalsQuery.isError}
+                      refetch={proposalsQuery.refetch}
+                      onFocusProposal={(id) => {
+                        setSelectedSection("proposals")
+                        setFocusedProposalId(id)
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            )}
+              ))}
             {/*
               Colonne unique de droite : exactement UNE section à la fois, en
               mode panneau (pas d'en-tête répété, corps toujours visible), au
               lieu de la pile de cartes repliables des autres phases. Le
               SectionMenu du bandeau porte déjà le nom et le compte de chaque
-              section, `actionPanels` ne monte plus ici — DÉPOSER et PHASES y
-              sont désormais atteints par le menu (voir plus bas les gates de
-              statut vérifiées pour AddVoter/RequestRegistration/
-              RegistrationRequests, phase-0 uniquement).
+              section — DÉPOSER, VOTER, AJOUTER, DEMANDER, DEMANDES et PHASES
+              (Départage) y sont tous atteints par le menu, jamais montés
+              hors de cette colonne.
             */}
             <div
               className={`w-full space-y-6 ${
@@ -820,6 +770,7 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                   au tiers quand aucune recherche n'a de résultat. */}
               {(effectiveSection === "proposals" ||
                 effectiveSection === "voters" ||
+                effectiveSection === "requests" ||
                 (effectiveSection === "search" && showFullWidth)) && (
                 <div className="flex items-center gap-2">
                   <button
@@ -842,7 +793,9 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                     <h2 className="font-serif text-xl text-foreground">
                       {effectiveSection === "proposals"
                         ? "Toutes les propositions"
-                        : "Tous les électeurs"}
+                        : effectiveSection === "requests"
+                          ? "Toutes les demandes"
+                          : "Tous les électeurs"}
                     </h2>
                   )}
                 </div>
@@ -855,6 +808,51 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                   votedProposalId={votedProposalId}
                   proposalsCount={proposalsCount}
                   refetch={refetchAll}
+                  panel
+                />
+              )}
+              {/*
+                Ajouter (owner, phase 0 uniquement — cf. `canAddVoter`) : même
+                grammaire que Déposer/Voter, en mode panneau.
+              */}
+              {effectiveSection === "addvoter" && canAddVoter && (
+                <AddVoter
+                  votingAddress={votingAddress}
+                  status={status}
+                  refetch={refetchAll}
+                  onSubmitted={handleSubmitted}
+                  panel
+                />
+              )}
+              {/*
+                Demander (connecté ni owner ni électeur, phase 0 uniquement —
+                cf. `canRequestRegistration`) : le composant se replie sur
+                l'accusé de réception une fois la demande envoyée
+                (`hasRequested`), cf. RequestRegistration.
+              */}
+              {effectiveSection === "request" && canRequestRegistration && (
+                <RequestRegistration
+                  votingAddress={votingAddress}
+                  status={status}
+                  hasRequested={hasRequested}
+                  refetch={refetchAll}
+                  panel
+                />
+              )}
+              {/*
+                Demandes (owner, phase 0 uniquement — cf. `canSeeRequests`) :
+                section à INFORMATION comme Électeurs/Rechercher, éligible au
+                même plein écran qu'elles (cf. `isListSection`).
+              */}
+              {effectiveSection === "requests" && canSeeRequests && (
+                <RegistrationRequests
+                  votingAddress={votingAddress}
+                  status={status}
+                  requests={registrationRequestsQuery.requests}
+                  isError={registrationRequestsQuery.isError}
+                  registeredVoters={votersQuery.voters}
+                  refetch={refetchAll}
+                  onSubmitted={handleSubmitted}
                   panel
                 />
               )}
@@ -883,7 +881,7 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                   status={status}
                   hasVoted={hasVoted}
                   votedProposalId={votedProposalId}
-                  proposalsCount={proposalsQuery.proposals.length}
+                  proposalIds={proposalsQuery.proposals.map((p) => p.id)}
                   eligibleProposalIds={proposalsQuery.eligibleProposalIds}
                   currentRound={currentRound}
                   refetch={refetchAll}
@@ -907,25 +905,29 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                 RECHERCHER empile les deux cartes de recherche, chacune gardant
                 son propre libellé statique (panel mode) pour que l'utilisateur
                 sache laquelle il consulte — aucune des deux n'est un "onglet"
-                de plus, elles sont simplement co-affichées.
+                de plus, elles sont simplement co-affichées. En phase 0
+                (`showProposals` faux), aucune proposition n'existe encore :
+                ProposalSearch ne se monte pas, seule VoterSearch reste.
               */}
               {effectiveSection === "search" && (
                 <>
-                  <ProposalSearch
-                    votingAddress={votingAddress}
-                    status={status}
-                    proposals={proposalsQuery.proposals}
-                    isVoter={isVoter}
-                    hasVoted={hasVoted}
-                    votedProposalId={votedProposalId}
-                    eligibleProposalIds={proposalsQuery.eligibleProposalIds}
-                    refetch={refetchAll}
-                    panel
-                    multiColumn={showFullWidth}
-                    fullWidth={showFullWidth}
-                    onToggleFullWidth={() => setListFullWidth((v) => !v)}
-                    totalVotes={proposalsQuery.currentRoundTotalVotes}
-                  />
+                  {showProposals && (
+                    <ProposalSearch
+                      votingAddress={votingAddress}
+                      status={status}
+                      proposals={proposalsQuery.proposals}
+                      isVoter={isVoter}
+                      hasVoted={hasVoted}
+                      votedProposalId={votedProposalId}
+                      eligibleProposalIds={proposalsQuery.eligibleProposalIds}
+                      refetch={refetchAll}
+                      panel
+                      multiColumn={showFullWidth}
+                      fullWidth={showFullWidth}
+                      onToggleFullWidth={() => setListFullWidth((v) => !v)}
+                      totalVotes={proposalsQuery.currentRoundTotalVotes}
+                    />
+                  )}
                   <VoterSearch
                     votingAddress={votingAddress}
                     currentRound={currentRound}

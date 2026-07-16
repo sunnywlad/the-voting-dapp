@@ -4,7 +4,7 @@ import { useState } from "react"
 import { isAddress, type Address } from "viem"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { Chevron } from "@/components/VoterList"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
 
 type AddVoterProps = {
@@ -15,6 +15,10 @@ type AddVoterProps = {
   // chaîne d'inscription affiche ainsi l'adresse dans l'anneau dès la
   // signature, sans attendre le reçu ni le refetch.
   onSubmitted?: (address: Address) => void
+  // Mode panneau (colonne du SectionMenu, phase 0) : l'entrée « Ajouter » du
+  // menu nomme déjà la section, l'en-tête de carte disparaît donc — même
+  // grammaire que VotePanel/VoterPanel.
+  panel?: boolean
 }
 
 /**
@@ -22,7 +26,7 @@ type AddVoterProps = {
  * RegisteringVoters (status 0) : le panneau ne s'affiche donc que là,
  * disparaît entièrement ensuite (cf. rapport Étape 8).
  */
-const AddVoter = ({ votingAddress, status, refetch, onSubmitted }: AddVoterProps) => {
+const AddVoter = ({ votingAddress, status, refetch, onSubmitted, panel = false }: AddVoterProps) => {
   const [address, setAddress] = useState("")
   const { write, isPending } = useVotingWrite(votingAddress, () => {
     setAddress("")
@@ -44,10 +48,25 @@ const AddVoter = ({ votingAddress, status, refetch, onSubmitted }: AddVoterProps
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Ajouter un électeur</CardTitle>
-      </CardHeader>
-      <CardContent className="flex items-center gap-2">
+      {!panel && (
+        <CardHeader>
+          <CardTitle>Ajouter un électeur</CardTitle>
+        </CardHeader>
+      )}
+      <CardContent className="flex flex-col gap-2">
+        {/* Le déclencheur « Ajouter » + triangle AU-DESSUS du champ, texte
+            Libre Baskerville + triangle couché après le texte (action de
+            saisie) — même idiome que « Voter »/« Déposer », jamais un bouton
+            plein. */}
+        <button
+          type="button"
+          onClick={handleAddVoter}
+          disabled={isPending || !isValid}
+          className="flex cursor-pointer items-center gap-2 self-start disabled:cursor-default disabled:opacity-50"
+        >
+          <span className="font-serif">Ajouter</span>
+          <Chevron open={false} direction="right" />
+        </button>
         <Input
           placeholder="0x…"
           value={address}
@@ -55,9 +74,6 @@ const AddVoter = ({ votingAddress, status, refetch, onSubmitted }: AddVoterProps
           disabled={isPending}
           aria-invalid={address.length > 0 && !isValid}
         />
-        <Button onClick={handleAddVoter} disabled={isPending || !isValid}>
-          Ajouter
-        </Button>
       </CardContent>
     </Card>
   )
