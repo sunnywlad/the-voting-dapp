@@ -1,246 +1,308 @@
 # The Voting dApp
 
-Une plateforme de vote décentralisée sur Ethereum : n'importe qui déploie son
-propre scrutin, en gère la liste blanche, les propositions et les tours de
-départage, et le résultat reste consultable par tous, portefeuille connecté ou
-non.
-
-Projet 3 de la formation Développeur Blockchain d'Alyra. Le projet impose un
-`Voting.sol` de référence et une dApp Next.js qui l'orchestre ; il est ici
-étendu en **factory de clones** et bâti selon un modèle d'orchestration d'agents
-IA documenté plus bas.
+Plateforme de vote décentralisée sur Ethereum : chacun déploie son propre
+scrutin, en gère la liste blanche, les propositions et les départages ; le
+résultat reste consultable par tous, avec ou sans portefeuille.
 
 - **Démo en production** : https://the-voting-dapp.vercel.app
 - **Réseau** : Sepolia
 - **Factory (vérifiée)** : [`0x38b06dFefFE69d064C602D028e00cDb5406b27f8`](https://sepolia.etherscan.io/address/0x38b06dFefFE69d064C602D028e00cDb5406b27f8#code)
 - **Implémentation clonée (vérifiée)** : [`0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36`](https://sepolia.etherscan.io/address/0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36#code)
 
----
+## Sommaire
 
-## Fonctionnalités
-
-- **Création permissionless.** Toute adresse déploie son propre vote via la
-  factory (clone EIP-1167, ~45k gaz contre ~2M pour un déploiement complet). Le
-  créateur en devient l'unique propriétaire, immuable.
-- **Cycle de vote complet.** Inscription des électeurs, dépôt des propositions
-  (trois maximum par électeur), session de vote, dépouillement.
-- **Départage.** En cas d'égalité, jusqu'à trois tours restreints aux seules
-  propositions à égalité ; au-delà, le propriétaire tranche entre les meneurs.
-- **Demande d'inscription on-chain.** Une adresse non inscrite peut solliciter le
-  propriétaire, en joignant un message (≤ 140 octets), qu'il approuve depuis son
-  panneau.
-- **Affichage conditionnel.** L'interface se réorganise selon le couple
-  rôle × phase (propriétaire, électeur, visiteur) et n'expose que les actions
-  légitimes à l'instant courant.
-- **Résultat public.** Le gagnant est lisible par quiconque, sans portefeuille.
-- **Interface travaillée.** Un globe plasma en SVG figure le contrat en son cœur,
-  chaque proposition en nœud orbital dont le rayon suit les voix ; l'ensemble se
-  lit en temps quasi réel (sondage 10 s).
+1. [Présentation du projet](#partie-1-présentation-du-projet)
+2. [Sécurité et optimisation gas](#partie-2-sécurité-et-optimisation-gas)
+3. [Méthode de travail développeur et IA](#partie-3-méthode-développeur-et-ia)
+4. [Configuration](#configuration)
 
 ---
 
-## Architecture
+## Partie 1. Présentation du projet
 
-### Contrats (`backend/`)
+### Fonctionnalités
 
-- **`voting.sol`** — le scrutin, durci à partir du contrat de référence :
-  - Suivi **incrémental** du gagnant à chaque vote, donc `tallyVotes` sans
-    boucle : la faille de déni de service (un `tallyVotes` bornant sur un tableau
-    de propositions non plafonné) est structurellement close.
-  - **Départage sans boucle** : un compteur de tour et une double `mapping`
-    (`voteCountsByRound`) remettent tous les électeurs à zéro en une seule
-    incrémentation, sans jamais itérer.
-  - **Clonable** : les initialiseurs de champ ne s'exécutant pas sur un clone, le
-    seul état vif (`currentRound = 1`) est déplacé dans `initialize`, gardée
-    contre la ré-initialisation ; l'implémentation est verrouillée par un
-    propriétaire mort en constructeur.
-  - `Voter` empaqueté sur un seul slot de 32 octets ; erreurs personnalisées ;
-    événements enrichis (`ProposalRegistered(id, description)`) pour que le front
-    reconstruise ses listes depuis les seuls logs ; natspec française complète.
+- **Création permissionless** : toute adresse déploie son vote via la factory
+  → propriétaire unique, immuable.
+- **Cycle complet** : inscription des électeurs, propositions (3 max par
+  électeur), vote, dépouillement.
+- **Départage** : jusqu'à 3 tours entre propositions à égalité ; au-delà, le
+  propriétaire tranche entre les meneurs.
+- **Demande d'inscription on-chain** : une adresse non inscrite sollicite le
+  propriétaire, message ≤ 140 octets → approbation depuis son panneau.
+- **Affichage conditionnel** : interface selon le couple rôle × phase
+  (propriétaire, électeur, visiteur), seules les actions légitimes exposées.
+- **Résultat public** : gagnant lisible par quiconque, sans portefeuille.
+- **Interface travaillée** : globe plasma en SVG, le contrat en cœur, chaque
+  proposition en nœud dont le rayon suit les voix, temps quasi réel
+  (sondage 10 s).
 
-- **`VotingFactory.sol`** — sans propriétaire, implémentation auto-déployée en
-  constructeur, `createVoting()` atomique (clone + `initialize`, ce qui interdit
-  tout front-run de l'initialisation), et une garde `isFromFactory` contre le
-  hameçonnage (une URL `/vote/<adresse>` pointant un contrat étranger est
-  rejetée).
+### Architecture
 
-Hardhat 3, déploiement par Ignition, contrats vérifiés sur Etherscan, Blockscout
-et Sourcify.
+**Contrats (`backend/`)** : Hardhat 3, déploiement par Ignition, contrats
+vérifiés sur Etherscan, Blockscout et Sourcify.
 
-### Frontend (`frontend/`)
+- `voting.sol` : le contrat de référence durci (workflow en phases, suivi
+  incrémental du gagnant, départage multi-tours, demandes d'inscription),
+  clonable.
+- `VotingFactory.sol` : sans propriétaire ; implémentation auto-déployée en
+  constructeur ; `createVoting()` atomique (clone + `initialize`) ; garde
+  `isFromFactory` anti-hameçonnage.
 
-Next.js (App Router), wagmi + viem, Reown AppKit pour la connexion, shadcn/ui.
+**Frontend (`frontend/`)** : Next.js (App Router), wagmi + viem, Reown AppKit,
+shadcn/ui.
 
-- **La chaîne EST la base de données.** Aucun backend, aucun `localStorage` :
-  chaque liste (votes, propositions, électeurs, demandes) est reconstruite à
-  partir des événements. Un `getLogs` par type d'événement suffit, les données
-  utiles voyageant dans les logs eux-mêmes.
-- **Pagination des logs.** Les fournisseurs RPC plafonnent `eth_getLogs` (Infura :
-  10 000 blocs et 10 000 résultats, moins de deux requêtes par seconde). Un
-  helper `getLogsChunked` découpe l'intervalle en tranches **séquentielles** ;
-  l'accueil ne charge que les blocs récents, avec un bouton « charger les plus
-  anciens » pour que le coût suive la curiosité de l'utilisateur, pas l'âge du
-  contrat.
-- **Recherche sans lecture de chaîne.** Recherche d'un électeur par date ou par
-  adresse, d'une proposition par auteur : tout est déjà en mémoire, les dates
-  passant par un pont `bloc ↔ date` (route serveur vers l'API Etherscan V2).
+- **La chaîne est la base de données** : ni backend, ni `localStorage` ;
+  chaque liste (votes, propositions, électeurs, demandes) reconstruite depuis
+  les événements → un `getLogs` par type, les données utiles dans les logs.
+- **Pagination des logs** : les fournisseurs RPC plafonnent `eth_getLogs` →
+  helper `getLogsChunked`, tranches séquentielles. Accueil limité aux blocs
+  récents + « charger les plus anciens ».
+- **Recherche sans lecture de chaîne** : électeur par date ou adresse,
+  proposition par auteur, tout déjà en mémoire ; dates via un pont
+  bloc ↔ date (route serveur → API Etherscan V2).
+
+### L'interface
+
+Direction personnelle : azur + turquoise sur fond blanc-bleuté, cartes sans fond ni
+contour, la lueur réservée aux scènes, le contre-pied des sites vibecodés au
+thème dark et au liquid glass. Peu d'information par défaut : l'information
+passe d'abord par le visuel. Minimalisme, couleurs calmes, animations
+lénifiantes. Inspiration : l'été (l'azur du ciel, la mer), l'information pure
+circulant par la blockchain sous forme de lumière. Les animations rappellent que la blockchain unit des utilisateurs isolés géographiquement : chaine d'électeurs, coeur du globe.
+
+- **Typographie** : petites capitales bleutées
+  pour les intitulés, Kanit pour l'information. Libre Baskerville pour le
+  corps ; Ethereal réservée au wordmark (fonte demo, 56 glyphes, ni accents ni
+  chiffres → le hero en anglais).
+- **Une scène par phase.** Phase 0 : la chaîne d'inscription, un électeur =
+  un maillon, un nœud de genèse pour le déploiement. Ensuite le globe plasma :
+  cœur = le contrat, nœud = une proposition, rayon = ses voix (exposant
+  glissant avec l'échelle) ; état vide = un globe vivant aux filaments
+  orphelins ; pendant le vote, canal de participation vertical ; au
+  dépouillement, gagnant doré, globe à mi-vitesse.
+- **Grammaire de menu** : barre horizontale sous le bandeau, colonne
+  d'affichage à section unique, l'action de la phase en tête
+  (Déposer / Voter), listes extensibles en pleine largeur.
+- **Accueil** : globe décoratif plein cadre derrière le hero ; onglet
+  « Mes votes » par défaut (scan de topics + filtre `isFromFactory`).
+- **Vues restreintes** : déconnecté, ou connecté ni inscrit ni propriétaire →
+  l'existence des votes et, une fois dépouillé, le gagnant seul ; le déroulé
+  reste réservé aux inscrits.
 
 ---
 
-## Sécurité et modifications du contrat
+## Partie 2. Sécurité et optimisation gas
 
-Le contrat de référence a été retravaillé, chaque changement motivé :
+Chaque choix écrit et motivé dans la natspec (cohérente avec les commentaires du contrat d'origine).
 
-| Modification | Raison |
-| --- | --- |
-| `tallyVotes` sans boucle (gagnant incrémental) | Supprime le déni de service par tableau non borné |
-| Départage sans boucle (compteur de tour + mapping) | Réinitialise tous les électeurs en O(1) |
-| Empaquetage de `Voter` et du trio de tête sur un slot | Économie de gaz (un `SSTORE` au lieu de trois) |
-| Erreurs personnalisées à la place des `require` chaînes | Gaz et lisibilité |
-| Événements indexés et enrichis | Le front lit tout depuis les logs, sans getter par id |
-| `renounceOwnership` révoquée ; propriétaire immuable | Un abandon en pleine session gèlerait le workflow |
-| Clone verrouillé (`initialize` gardée, implémentation morte) | Interdit la ré-initialisation et le vol de l'implémentation |
-| `isFromFactory` sur la factory | Garde anti-hameçonnage sur les routes `/vote/<adresse>` |
+### Sécurité
 
-Natspec intégrale en français, pour la cohérence avec les commentaires du contrat
-d'origine.
+- **Déni de service supprimé** : le `tallyVotes` d'origine bouclait sur un
+  tableau non plafonné → dépouillement hors limite de gaz possible, scrutin
+  gelé. Désormais : gagnant suivi à chaque vote, `tallyVotes` réduit à un
+  changement de statut, zéro boucle.
+- **Départage sans boucle** : compteur de tour + double mapping
+  `voteCountsByRound` → remise à zéro de tous les électeurs en une
+  incrémentation ; éligibilité au tour suivant = une comparaison, jamais une
+  liste reconstruite.
+- **Départage borné** : tours plafonnés (`MAX_ROUNDS = 3`), au-delà
+  `resolveTie` fait trancher le propriétaire → une égalité persistante ne peut
+  pas geler le scrutin en tours illimités.
+- **Sûreté du clone** : les initialiseurs de champ ne s'exécutent pas sur un
+  clone EIP-1167 → le seul état vif (`currentRound = 1`) passe dans
+  `initialize`, gardée contre la ré-initialisation. Implémentation
+  neutralisée : propriétaire fixé à une adresse morte en constructeur →
+  impossible de la faire passer pour un vrai vote.
+- **`createVoting()` atomique** : clone + `initialize` en une transaction →
+  fenêtre de front-run fermée.
+- **Garde anti-hameçonnage** : mapping `isFromFactory`. Une URL
+  `/vote/<adresse>` vers un contrat étranger → rejetée, car n'importe qui
+  peut émettre les mêmes événements et se faire passer pour un vote.
+- **Propriétaire immuable** : `renounceOwnership` révoquée, aucun
+  `transferOwnership` → un abandon en pleine session gèlerait le workflow.
+- **Demande d'inscription inoffensive** : gatée par la phase, n'accorde aucun
+  droit → nourrit seulement le panneau du propriétaire via un événement.
+
+### Optimisation gas
+
+- **Clones plutôt que déploiements complets** : ~45k gaz par vote au lieu
+  de ~2M.
+- **Empaquetage du stockage** : trio de tête (`winningProposalID` `uint128`,
+  `winningCount` et `tiedLeadersCount` `uint64`) sur un slot → prendre la tête
+  = un `SSTORE` au lieu de trois. Propriétaire, tour, drapeau de départage et
+  statut sur un autre slot → `initialize` n'écrit qu'une fois. `struct Voter`
+  sur 32 octets. Bornes argumentées en natspec (un `uint64` couvre ~1,8·10¹⁹
+  voix).
+- **Erreurs personnalisées** à la place des `require` à chaîne ; erreur unique
+  `WrongWorkflowStatus(expected, current)` derrière un modifier `atStatus`.
+- **Vestige retiré** : `Proposal.voteCount` sorti du stockage (tableau devenu
+  `string[]`) → décomptes reconstruits depuis les logs `Voted`.
+- **Événements enrichis** : `ProposalRegistered(id, description)` + `proposer`
+  indexé → le front rebâtit tout depuis les logs, sans getter par identifiant.
+- **Coût RPC (hors gas)** : l'accueil ne charge que les blocs récents,
+  « charger les plus anciens » à la demande → le coût suit la curiosité de
+  l'utilisateur, pas l'âge du contrat.
+
+### Deux arbitrages assumés
+
+- **Pas de plafond de longueur sur une proposition** : le gaz est le plafond.
+  `addProposal` ne refuse que la chaîne vide (côté front, `trim()` avant envoi :
+  une suite d'espaces franchirait la garde).
+- **Pas de plafond global de propositions**, trois par électeur seulement : un
+  plafond global serait un levier de censure, la liste blanche bloque déjà les
+  Sybil.
 
 ---
 
-## Usage de l'IA
+## Partie 3. Méthode développeur et IA
 
-Le projet a été annoncé par le formateur comme devant être **construit avec l'IA**
-: ce qui est évalué n'est pas le codage solo, mais la maîtrise d'agents de code.
-Cette section documente comment.
+Projet explicitement à construire avec l'IA
+
+Trois artefacts bruts du workflow accompagnent ce README, versés tels quels
+au repo : [`docs/memory.md`](docs/memory.md), la mémoire persistante de
+l'orchestrateur sur le projet (état courant, conventions verrouillées,
+template de dispatch) ; [`docs/journal.md`](docs/journal.md), le journal daté
+des décisions et des pièges ; et le
+[plan d'architecture initial](docs/architecture.md),
+les neuf étapes rédigées avant la construction.
+
+### Un plan d'abord
+
+Document d'architecture Markdown rédigé en amont : la dApp en neuf étapes
+(connexion du portefeuille, garde de montage, rôle, écritures, listes
+reconstruites depuis les événements, matrice rôle × phase, déploiement).
+Construction dans cet ordre, backend puis frontend, un sous-agent par étape →
+le code avance contre une trame déjà comprise.
 
 ### Le modèle d'orchestration
 
-Un **orchestrateur** (Fable 5, puis Opus) n'écrit jamais le code lui-même, hormis
-des correctifs triviaux dont il assume la responsabilité. Il dispatche **un
-sous-agent Sonnet par phase de construction**, chacun avec un brief autonome
-(état vérifié, livrable exact, « les pièges » passés mot pour mot), puis :
+```
+Discussion de conception (moi <-> IA)
+  |
+Modèle principal (Fable 5 / Opus 4.8) : n'écrit pas les gros morceaux de code,
+sauf correctifs courts
+  |
+  -> dispatch un sous-agent Sonnet 5, brief autonome (état vérifié,
+     livrable exact, pièges passés mot pour mot)
+  -> relit le diff, rejoue la vérification (tsc / hardhat compile)
+  -> si besoin, Claude in Chrome pour mesurer le rendu réel
+  |
+Vérification en replay localhost (moi), puis feu vert pour l'étape suivante
+```
 
-1. relit le diff lui-même ;
-2. rejoue la vérification (`tsc --noEmit` côté front, `hardhat compile` côté
-   contrats) de sa propre main ;
-3. s'arrête pour l'arbitrage humain avant la phase suivante.
+Plus de vingt dispatches : je pilote la conception, les agents exécutent.
+Contraintes standard du brief : vérification (`tsc` / `compile`) avant
+rapport ; API vérifiées contre les paquets installés, jamais de mémoire ; ni
+installation ni git (machine 8 Go) ; fichiers protégés listés. Rapport exigé :
+fichiers touchés, décisions prises, où chaque affirmation a été vérifiée.
+Nettoyage du contexte après chaque étape (/clear).
 
-Les discussions de conception ont lieu **avant** tout dispatch. Ce motif, plus de
-vingt dispatches au total, est lui-même la trace de l'usage de l'IA que la grille
-évalue : le développeur pilote la conception, les agents exécutent.
+### Les grandes étapes
 
-### L'humain a conduit la conception
+1. Les neuf étapes du plan, sur le `Voting.sol` de référence.
+2. Durcissement du contrat : DoS supprimé, départage multi-tours, erreurs
+   personnalisées, natspec française.
+3. Extension factory : `Voting` clonable, `VotingFactory`, demandes
+   d'inscription, routes `/` et `/vote/<adresse>`.
+4. Optimisations et refactor : empaquetage du stockage, vestige retiré,
+   modifier `atStatus`.
+5. Déploiement : Sepolia (contrats vérifiés), puis Vercel.
+6. Pagination des logs, « Mes votes » par topics, recherche par date.
+7. Passe design, écran par écran : chaîne d'inscription, globe plasma,
+   grammaire de menu, accueil, vues restreintes.
 
-Les décisions structurelles reviennent au développeur, jamais aux agents :
+### Une fois l'application déployée, la passe design
 
-- Il a **repéré lui-même** la faille de déni de service dans `tallyVotes` et en a
-  commandé la correction.
-- L'architecture « base de données nourrie par les événements » est son
-  intuition ; sa question « peut-on retrouver la description sans modifier le
-  contrat ? » a fait émerger l'alternative du décodage de calldata avant qu'il ne
-  choisisse l'événement enrichi.
-- Il a refusé que les électeurs saisissent un identifiant de proposition à
-  l'aveugle, ce qui a façonné l'interface de vote.
-- Il a proposé de porter le concept de départage depuis son propre Projet 1, fixé
-  le plafond à trois tours, et déféré la sémantique du départage à une phase
-  dédiée plutôt que de tout empaqueter.
-- Sur la liste blanche, il a d'abord proposé un flux hors-chaîne, puis s'est ravisé
-  vers l'on-chain en un échange une fois les coûts cachés exposés (couche de
-  persistance, authentification SIWE, intermédiaire de confiance). « On-chain ce
-  qui engage. »
-- Il a tenu le périmètre serré tout du long : modes de majorité écartés, plafond
-  global de propositions rejeté après avoir entendu l'argument anti-censure.
+Déploiement Sepolia + Vercel d'abord, travail visuel ensuite (direction en
+partie 1).
 
-### La rigueur : ne rien croire de mémoire
+- **Des artifacts pour trancher les animations** : chaîne d'électeurs et globe plasma nés d'un
+  croquis papier → prototype itéré dans un artifact claude.ai (une dizaine de
+  tours), curseurs intégrés pour figer les constantes de mouvement avant tout
+  portage.
+- **Claude in Chrome pour le rendu réel** : extension branchée sur ma vraie
+  session, MetaMask connecté → l'orchestrateur mesure lui-même le DOM et se
+  capture la page. Chaque écran réglé à l'œil, phase par phase.
+- **Mon revirement structurel : la grammaire de menu.** La pile de cartes
+  repliables grandissait à chaque phase → condamnée, remplacée par la barre
+  horizontale + colonne à section unique : l'écran ne se réorganise plus,
+  seul le contenu de la colonne change.
 
-Un épisode résume la méthode. Un camarade rapporte au formateur que « viem limite
-`getLogs` à 10 000 blocs, donc la dApp casse ~33h après le déploiement ». Le
-développeur n'a pas pris la mise sur parole et a demandé comment sa propre
-application y résistait. Réponse, après lecture du code : elle n'y résistait pas.
+### Un piège rencontré : la limite des 10 000 blocs
 
-Tout a alors été **vérifié par curl contre les RPC réels**, rien tiré de la
+Vérification volontaire en cours de route : l'application tient-elle les
+plafonds RPC sur `getLogs` ? Non : un seul `getLogs` de `deploymentBlock` à
+`latest` par hook → la dApp aurait cessé de lister les votes ~33 heures après
+le déploiement. Tout vérifié par curl contre les RPC réels, rien tiré de la
 mémoire du modèle :
 
-- Le plafond n'est pas celui de viem mais une **politique de fournisseur**, et
-  elle varie (thirdweb 10 000, publicnode 50 000).
-- Les RPC publics **mentent en silence** : `publicnode` a renvoyé `[]`, sans
-  erreur, sur un intervalle où 46 logs existent démonstrablement. Une dApp sur RPC
-  public peut afficher « aucun vote » avec un aplomb total. D'où le passage à un
-  fournisseur à clé.
-- Le vrai plafond d'Infura, mesuré : 10 000 blocs ET 10 000 résultats, et moins de
-  deux `getLogs` par seconde, un `Promise.all` de trois requêtes déclenchant un
-  429 réel.
+- Plafond ≠ viem → politique de fournisseur, variable (thirdweb 10 000,
+  publicnode 50 000).
+- **Les RPC publics mentent en silence** : `publicnode` → `[]`, sans erreur,
+  là où 46 logs existaient → une dApp sur RPC public peut afficher « aucun
+  vote » avec aplomb. D'où le fournisseur à clé.
+- Infura, mesuré : 10 000 blocs ET 10 000 résultats, moins de deux `getLogs`
+  par seconde → un `Promise.all` de trois requêtes déclenche un 429.
 
-Le bug était réel, trouvé une quinzaine d'heures avant qu'il ne se déclenche, et
-le correctif est architectural (pagination séquentielle) plutôt qu'un rustinage.
-Le processus est l'artefact : l'humain refuse la parole d'un pair, l'agent refuse
-sa propre mémoire, trois fournisseurs sont interrogés directement.
+Bug réel, correctif architectural (pagination séquentielle).
 
-### Le débogage instrumenté plutôt que la devinette
+### Le débogage instrumenté
 
-La règle « mesurer avant de théoriser » a payé plusieurs fois :
+Règle tenue tout du long : mesurer avant de théoriser.
 
-- **Lightning CSS élague les variables CSS qu'aucune règle n'utilise.** Les nœuds
-  du globe sortaient noirs : trois mesures dans la console (variable calculée à
-  `""`, comptage des `<line>`, attribut réellement écrit) ont écarté les fausses
-  pistes d'un coup. Les couleurs de scène, écrites en attributs SVG donc
-  invisibles à l'optimiseur, avaient été supprimées à la compilation. Correctif :
-  un module TypeScript pour la palette, hors de portée de l'élagueur.
-- **`scrollHeight` ment.** Un conteneur flex en `overflow:auto` ne compte pas le
-  débordement de ses enfants dans son `scrollHeight` ; la mesure l'a montré (la
-  dernière carte pendait 62 px sous le bord, `scrollHeight === clientHeight`), là
-  où la théorie aurait tourné en rond. Le passage en flux bloc a réglé le scroll.
-- **`log.address` arrive brut du RPC (minuscule) quand `log.args.*` est
-  checksummé par viem.** Une `Map` indexée sur l'un et interrogée avec l'autre rate
-  en silence. Diagnostiqué à partir de deux captures d'écran, confirmé dans les
-  sources de viem, corrigé par une normalisation à l'entrée.
+- **Lightning CSS élague les variables CSS qu'aucune règle n'utilise** : nœuds
+  du globe sortis noirs → trois mesures console (variable calculée à `""`,
+  comptage des `<line>`, attribut réellement écrit) → les couleurs de scène,
+  en attributs SVG donc invisibles à l'optimiseur, supprimées à la
+  compilation. Correctif : palette en module TypeScript.
+- **`scrollHeight` ment** : un conteneur flex en `overflow:auto` ne compte pas
+  le débordement de ses enfants → mesuré (dernière carte 62 px sous le bord,
+  `scrollHeight === clientHeight`) là où la théorie aurait tourné en rond.
+  Passage en flux bloc → scroll réglé.
+- **`log.address` brut du RPC (minuscule), `log.args.*` checksummé par viem**
+  : une `Map` indexée sur l'un, interrogée avec l'autre → raté silencieux.
+  Diagnostiqué depuis deux captures d'écran, confirmé dans les sources de
+  viem, corrigé par normalisation à l'entrée.
 
-### Les pièges d'environnement, montrés et non lissés
+### D'autres pièges, payés une fois chacun
 
-Sur une machine à 8 Go de RAM, deux `npm install` lancés par un agent ont gelé
-WSL2 : les installations lourdes tournent désormais dans le terminal du
-développeur, jamais dans un agent (WSL2 plafonné à 4 Go, swap 8 Go). Des commandes
-`!`-préfixées ont silencieusement échoué, faisant croire à un correctif inopérant
-trois fois de suite : la leçon, quand un correctif « ne prend pas », est de vérifier
-qu'il s'est bien exécuté (mtime du lockfile, log npm) avant de re-théoriser le bug.
+- **« Gas cap exceeded » sur un nœud local = la transaction allait revert** :
+  l'estimation MetaMask échoue → forfait 21M → rejeté avant minage, la vraie
+  raison enterrée. Simuler l'appel pour la lire.
+- **`eth_call` sans signataire** : `msg.sender` = adresse zéro → tout getter
+  `onlyVoters` revert. Correctif : paramètre `account` ; côté visiteur, le
+  revert EST le signal « pas électeur ».
+- **Deux copies de `@wagmi/core`** (peer dependency non bornée) → deux types
+  `Config` incompatibles dans le bundle. Correctif : `overrides` npm. Leçon
+  annexe : le correctif « échouait » parce que mes commandes ne s'exécutaient
+  pas en silence → vérifier qu'une commande a tourné avant de re-théoriser.
+- **Désinscrire un électeur sans redéployer** : `hardhat_setStorageAt` sur le
+  slot du mapping → chaîne, adresse et nonces MetaMask intacts.
+- **Vercel refuse les espaces dans les chemins** serverless → projet extrait
+  dans son propre repo par `git subtree split`, historique conservé.
+- **Ne jamais inventer la casse d'une adresse** : un checksum « à la main »
+  rejeté par Sourcify → toujours `getAddress()` de viem.
+- **Client public déconnecté → première chaîne de la config** : Sepolia mise
+  en tête, sinon tout visiteur sans portefeuille tombait sur une erreur.
+- **Rechargement à chaud décroché** : deux mesures identiques après une
+  édition = serveur périmé, pas une formule fausse. `tsc` d'abord, puis
+  `rm -rf .next` si l'erreur survit.
+- **Hydratation Next** : jamais de `Math.random()` au rendu → les 50
+  propositions synthétiques du globe d'accueil générées de façon déterministe.
+- **Reown `<appkit-button>` vit dans un Shadow DOM** : aucun CSS externe ne
+  l'atteint → stylable uniquement via les `themeVariables` de `createAppKit`.
 
-Le journal complet des décisions et incidents, dispatch par dispatch, se trouve
-dans les notes de projet du développeur et a servi de matière première à cette
-section.
+### Limitations de mon environnement
+
+Machine 8 Go, WSL2 sans plafond mémoire → les installations lourdes lancées
+depuis un agent gelaient la VM, emportant la conversation en cours. Correctif :
+`.wslconfig` bornant WSL2 à 5 Go → plus aucun crash. Les installations lourdes
+tournent dans mon terminal, jamais dans un agent.
 
 ---
 
-## Lancer le projet en local
-
-### Contrats
-
-```shell
-cd backend
-npm install
-npx hardhat compile
-npx hardhat test
-```
-
-Déploiement local :
-
-```shell
-npx hardhat node                                   # dans un terminal
-npx hardhat ignition deploy ignition/modules/Voting.ts --network localhost
-```
-
-Déploiement Sepolia (clé via `hardhat-keystore`) :
-
-```shell
-npx hardhat ignition deploy ignition/modules/Voting.ts --network sepolia --verify
-```
-
-### Frontend
-
-```shell
-cd frontend
-npm install
-npm run dev
-```
+## Configuration
 
 Variables d'environnement (`frontend/.env.local`) :
 
@@ -250,7 +312,8 @@ NEXT_PUBLIC_RPC_URL=<URL RPC Sepolia à clé, ex. Infura>
 ETHERSCAN_API_KEY=<clé Etherscan, côté serveur uniquement>
 ```
 
-`NEXT_PUBLIC_RPC_URL` est nécessairement exposée (c'est le navigateur qui appelle
-le RPC) : la clé Infura, en lecture seule, est protégée par la liste blanche
-d'origines d'Infura. La clé Etherscan, sans liste blanche possible, reste
-strictement côté serveur, derrière une route.
+- `NEXT_PUBLIC_RPC_URL` : nécessairement exposée (le navigateur appelle le
+  RPC) → clé Infura en lecture seule, protégée par la liste blanche d'origines
+  d'Infura.
+- `ETHERSCAN_API_KEY` : aucune liste blanche possible → strictement côté
+  serveur, derrière une route.
