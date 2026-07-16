@@ -9,6 +9,7 @@ résultat reste consultable par tous, avec ou sans portefeuille.
 - **Factory (vérifiée)** : [`0x38b06dFefFE69d064C602D028e00cDb5406b27f8`](https://sepolia.etherscan.io/address/0x38b06dFefFE69d064C602D028e00cDb5406b27f8#code)
 - **Implémentation clonée (vérifiée)** : [`0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36`](https://sepolia.etherscan.io/address/0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36#code)
 - **Annexes dans docs** : memory.md du projet, journal.md écrit par l'IA au fur et à mesure, architecture.md écrit au préalable à partir des cours, avant de démarrer le projet
+- **Prototypes** : les artefacts d'animation sont accessible dans design
 
 ## Sommaire
 
