@@ -549,19 +549,6 @@ const Home = () => {
                 </div>
               </div>
 
-              {/* UN SEUL triangle pour toute la recherche (propriétaire + période) :
-                  « terminé » reste immédiat, ce triangle lance les deux critères
-                  différés (propriétaire + période) d'un coup. */}
-              <button
-                type="button"
-                onClick={launchSearch}
-                disabled={!ownerText.trim() && !(dateFrom && dateTo)}
-                aria-label="Lancer la recherche"
-                className="w-fit cursor-pointer p-1 disabled:cursor-default disabled:opacity-40"
-              >
-                <Chevron open={false} direction="right" />
-              </button>
-
               {/* « terminé » : effet immédiat, cyan, affichée pour TOUS (l'affichage
                   recherche est aligné connecté/déconnecté). */}
               <div className="flex items-center gap-2">
@@ -581,6 +568,19 @@ const Home = () => {
                   terminé
                 </label>
               </div>
+
+              {/* UN SEUL triangle pour toute la recherche (propriétaire + période) :
+                  « terminé » reste immédiat, ce triangle lance les deux critères
+                  différés (propriétaire + période) d'un coup. */}
+              <button
+                type="button"
+                onClick={launchSearch}
+                disabled={!ownerText.trim() && !(dateFrom && dateTo)}
+                aria-label="Lancer la recherche"
+                className="w-fit cursor-pointer p-1 disabled:cursor-default disabled:opacity-40"
+              >
+                <Chevron open={false} direction="right" />
+              </button>
 
               {dateSearchError && (
                 <Alert variant="destructive">

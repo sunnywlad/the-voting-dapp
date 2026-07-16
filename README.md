@@ -195,8 +195,7 @@ Vérification en replay localhost (moi), puis feu vert pour l'étape suivante
 
 Plus de vingt dispatches : je pilote la conception, les agents exécutent.
 Contraintes standard du brief : vérification (`tsc` / `compile`) avant
-rapport ; API vérifiées contre les paquets installés, jamais de mémoire ; ni
-installation ni git (machine 8 Go) ; fichiers protégés listés. Rapport exigé :
+rapport ; API vérifiées contre les paquets installés, jamais de mémoire ; fichiers protégés listés. Rapport exigé :
 fichiers touchés, décisions prises, où chaque affirmation a été vérifiée.
 Nettoyage du contexte après chaque étape (/clear).
 
