@@ -56,7 +56,7 @@ const RequestRegistration = ({
           </CardHeader>
         )}
         <CardContent>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Votre demande d&apos;enregistrement a été transmise au propriétaire du vote.
           </p>
         </CardContent>
@@ -86,7 +86,7 @@ const RequestRegistration = ({
             simple paragraphe de corps, à la place de la CardDescription
             retirée avec l'en-tête. */}
         {panel && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Un message optionnel à l&apos;attention du propriétaire.
           </p>
         )}
@@ -108,7 +108,7 @@ const RequestRegistration = ({
           disabled={isPending}
           aria-invalid={!isValid}
         />
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-foreground">
           {messageBytes} / {MAX_REQUEST_MESSAGE_LENGTH}
         </p>
       </CardContent>

@@ -164,7 +164,7 @@ export const VoterRow = ({
           {/* Le détail d'un électeur n'est QUE de la valeur (bloc, comptes, état
               du vote) : Kanit, comme la phase et le rôle du bandeau. */}
           {!isLoading && isReadable && details && (
-            <div className="value-kanit flex flex-col gap-1 text-muted-foreground">
+            <div className="value-kanit flex flex-col gap-1 text-foreground">
               <span>Ajouté au bloc #{entry.blockNumber.toString()}</span>
               <span>
                 Propositions déposées : {details.proposalsCount} / {MAX_PROPOSALS_PER_VOTER}
@@ -266,7 +266,7 @@ const VoterList = ({
             <RetryAlert message="Impossible de lire les électeurs du contrat." onRetry={refetch} />
           )}
           {!isLoading && !isError && entries.length === 0 && (
-            <p className="text-sm text-muted-foreground">Aucun électeur enregistré pour l&apos;instant.</p>
+            <p className="text-sm text-foreground">Aucun électeur enregistré pour l&apos;instant.</p>
           )}
           {/*
             La liste reste affichée MÊME en erreur : le hook conserve la dernière

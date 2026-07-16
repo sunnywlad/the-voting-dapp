@@ -69,7 +69,7 @@ const RegistrationRequests = ({
           />
         )}
         {!isError && pending.length === 0 && (
-          <p className="text-sm text-muted-foreground">Aucune demande en attente.</p>
+          <p className="text-sm text-foreground">Aucune demande en attente.</p>
         )}
         {/*
           La liste reste affichée MÊME en erreur : le hook conserve la dernière
@@ -84,7 +84,7 @@ const RegistrationRequests = ({
             <div className="flex flex-col gap-1">
               <span className="text-sm font-mono">{shortAddress(request.requester)}</span>
               {request.message && (
-                <p className="text-sm text-muted-foreground">{request.message}</p>
+                <p className="text-sm text-foreground">{request.message}</p>
               )}
             </div>
             {/* Même idiome de saisie que AddVoter/VotePanel : texte Libre

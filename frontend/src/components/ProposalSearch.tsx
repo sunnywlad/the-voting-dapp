@@ -308,7 +308,7 @@ const ProposalSearch = ({
           composés), d'où une formulation vraie dans les deux cas.
         */}
         {isOpen && found?.length === 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Aucune proposition ne correspond.
           </p>
         )}

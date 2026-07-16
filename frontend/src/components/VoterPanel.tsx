@@ -143,11 +143,11 @@ const VoterPanel = ({
         </div>
 
         {isAtQuota && (
-          <p className="text-sm text-muted-foreground">Plafond atteint.</p>
+          <p className="text-sm text-foreground">Plafond atteint.</p>
         )}
 
         {hasVoted && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Vous avez déjà voté pour la proposition <span className="value-kanit">#{votedProposalId}</span>.
           </p>
         )}

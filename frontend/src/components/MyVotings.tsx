@@ -27,12 +27,12 @@ type MyVotingsProps = {
  */
 const MyVotings = ({ myVotings, isLoading, isError, refetch, account }: MyVotingsProps) => (
   <div className="flex flex-col gap-1">
-    {isLoading && <p className="text-sm text-muted-foreground">Lecture de vos votes…</p>}
+    {isLoading && <p className="text-sm text-foreground">Lecture de vos votes…</p>}
     {!isLoading && isError && (
       <RetryAlert message="Impossible de lire vos votes." onRetry={refetch} />
     )}
     {!isLoading && !isError && myVotings.length === 0 && (
-      <p className="text-sm text-muted-foreground">Vous n&apos;êtes encore lié à aucun vote.</p>
+      <p className="text-sm text-foreground">Vous n&apos;êtes encore lié à aucun vote.</p>
     )}
     {!isLoading &&
       myVotings.map((voting) => (

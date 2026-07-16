@@ -112,7 +112,7 @@ export const ProposalRow = ({
   // Détail dans la même police que celui d'un électeur : Kanit sourd, une ligne
   // par donnée. L'auteur y vit désormais (il était en clair sous la carte).
   const detail = (
-    <div className="value-kanit flex flex-col gap-1 text-sm text-muted-foreground">
+    <div className="value-kanit flex flex-col gap-1 text-sm text-foreground">
       <span>Auteur : {shortAddress(proposal.proposer)}</span>
       {status !== undefined && status >= 3 && (
         <span>Voix au tour courant : {proposal.currentRoundVoteCount}</span>
@@ -256,7 +256,7 @@ const ProposalList = ({
           )}
 
           {!isLoading && !isError && proposals.length === 0 && (
-            <p className="text-sm text-muted-foreground">Aucune proposition enregistrée pour l&apos;instant.</p>
+            <p className="text-sm text-foreground">Aucune proposition enregistrée pour l&apos;instant.</p>
           )}
 
           {/*

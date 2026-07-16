@@ -94,7 +94,7 @@ const AdminPanel = ({ votingAddress, status, awaitingOwnerTieBreak, tiedLeaderId
     if (panel) {
       return (
         <div className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Choisissez le vainqueur parmi les propositions à égalité.
           </p>
           {tiedProposals.map((proposal) => (

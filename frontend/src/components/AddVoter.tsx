@@ -62,10 +62,14 @@ const AddVoter = ({ votingAddress, status, refetch, onSubmitted, panel = false }
           type="button"
           onClick={handleAddVoter}
           disabled={isPending || !isValid}
-          className="flex cursor-pointer items-center gap-2 self-start disabled:cursor-default disabled:opacity-50"
+          className="group flex cursor-pointer items-center gap-2 self-start disabled:cursor-default"
         >
-          <span className="font-serif">Ajouter</span>
-          <Chevron open={false} direction="right" />
+          <span className="font-serif text-base text-foreground">Ajouter</span>
+          {/* Le libellé reste à pleine encre même désactivé (champ vide) ; c'est
+              le triangle seul qui porte l'atténuation de l'état inactif. */}
+          <span className="transition-opacity group-disabled:opacity-40">
+            <Chevron open={false} direction="right" />
+          </span>
         </button>
         <Input
           placeholder="0x…"

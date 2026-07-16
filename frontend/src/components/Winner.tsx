@@ -56,7 +56,7 @@ const Winner = ({ votingAddress, proposals, panel = false, totalVotes }: WinnerP
   const content = (
     <>
       {winningIdQuery.isLoading && (
-        <p className="text-sm text-muted-foreground">Lecture du résultat…</p>
+        <p className="text-sm text-foreground">Lecture du résultat…</p>
       )}
 
       {!winningIdQuery.isLoading && winningId !== undefined && winningProposal && (
@@ -100,7 +100,7 @@ const Winner = ({ votingAddress, proposals, panel = false, totalVotes }: WinnerP
       )}
 
       {!winningIdQuery.isLoading && winningId !== undefined && !winningProposal && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-foreground">
           Aucun vote n&apos;a été exprimé, ce scrutin est resté sans gagnant.
         </p>
       )}

@@ -333,7 +333,7 @@ const Home = () => {
   // reçoit propriétaire et phase, deux valeurs Kanit (cf. VotingRow).
   const renderVotingList = (list: VotingSummary[], emptyContent: ReactNode) => (
     <>
-      {isLoading && <p className="text-sm text-muted-foreground">Lecture des votes…</p>}
+      {isLoading && <p className="text-sm text-foreground">Lecture des votes…</p>}
       {!isLoading && isError && (
         <RetryAlert
           message="Impossible de lire les votes créés sur la plateforme."
@@ -341,7 +341,7 @@ const Home = () => {
         />
       )}
       {!isLoading && !isError && list.length === 0 && (
-        <div className="text-sm text-muted-foreground">{emptyContent}</div>
+        <div className="text-sm text-foreground">{emptyContent}</div>
       )}
       {/* La liste reste affichée MÊME en erreur : le hook conserve la dernière
           lecture réussie, la masquer reproduirait l'écran vide que l'alerte

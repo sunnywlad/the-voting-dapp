@@ -755,7 +755,7 @@ const PlasmaGlobe = ({
           {/* Un seul mot sobre sous le globe tant qu'il attend, dans le registre
               de l'état vide de RegistrationChain. */}
           {nodes.length === 0 && (
-            <p className="px-4 pb-2 text-center text-xs text-muted-foreground">
+            <p className="px-4 pb-2 text-center text-xs text-foreground">
               Aucune proposition déposée pour l&apos;instant. Le globe patiente.
             </p>
           )}
@@ -765,7 +765,7 @@ const PlasmaGlobe = ({
               className="absolute z-20 max-w-[260px] rounded-[10px] border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
               style={{ left: popover.left, top: popover.top, borderColor: PALETTE.azur }}
             >
-              <div className="text-[0.64rem] tracking-[0.1em] text-muted-foreground uppercase">
+              <div className="text-[0.64rem] tracking-[0.1em] text-foreground uppercase">
                 Proposition #{popover.proposal.id}
               </div>
               {/* La description est une VALEUR (Kanit), pas un intitulé. Le
@@ -795,7 +795,7 @@ const PlasmaGlobe = ({
                 {status !== undefined && status >= 3 ? (
                   <div>
                     <span className="value-kanit">{popover.proposal.currentRoundVoteCount}</span>
-                    <span className="ml-1.5 text-[0.72rem] text-muted-foreground">voix</span>
+                    <span className="ml-1.5 text-[0.72rem] text-foreground">voix</span>
                   </div>
                 ) : (
                   <span />

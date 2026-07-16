@@ -79,13 +79,13 @@ const VotePanel = ({
       )}
       <CardContent className="flex flex-col gap-4">
         {hasVoted ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-foreground">
             Vous avez déjà voté pour la proposition <span className="value-kanit">#{votedProposalId}</span>.
           </p>
         ) : (
           <>
             {isDeciderRound && eligibleProposalIds !== undefined && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-foreground">
                 Tour de départage : seules les propositions à égalité du tour précédent sont
                 votables.
               </p>

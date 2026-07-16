@@ -631,7 +631,7 @@ const RegistrationChain = ({
         )}
         <div ref={stageWrapRef} className="relative">
           {isLoading && (
-            <span className="absolute top-6 left-8 z-10 text-xs text-muted-foreground">
+            <span className="absolute top-6 left-8 z-10 text-xs text-foreground">
               Actualisation…
             </span>
           )}
@@ -804,10 +804,10 @@ const RegistrationChain = ({
             >
               {popover.kind === "cluster" ? (
                 <>
-                  <div className="text-[0.64rem] tracking-[0.1em] text-muted-foreground uppercase">
+                  <div className="text-[0.64rem] tracking-[0.1em] text-foreground uppercase">
                     {popover.eyebrow}
                   </div>
-                  <ul className="mt-1.5 list-disc pl-4 font-mono text-[0.72rem] leading-relaxed text-muted-foreground">
+                  <ul className="mt-1.5 list-disc pl-4 font-mono text-[0.72rem] leading-relaxed text-foreground">
                     {popover.dots.slice(0, 10).map((d) => (
                       <li
                         key={d.address}
@@ -838,7 +838,7 @@ const RegistrationChain = ({
                 </>
               ) : (
                 <>
-                  <div className="text-[0.64rem] tracking-[0.1em] text-muted-foreground uppercase">
+                  <div className="text-[0.64rem] tracking-[0.1em] text-foreground uppercase">
                     Demande en attente
                   </div>
                   <div className="mt-1.5 font-mono text-[0.78rem] break-all" style={{ color: PALETTE.azurDeep }}>
@@ -850,7 +850,7 @@ const RegistrationChain = ({
                   {popover.message ? (
                     <div className="italic">« {popover.message} »</div>
                   ) : (
-                    <div className="text-muted-foreground">Aucun message joint.</div>
+                    <div className="text-foreground">Aucun message joint.</div>
                   )}
                 </>
               )}
