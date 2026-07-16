@@ -12,7 +12,19 @@ const Header = () => {
       <Link href="/" className="font-ethereal text-2xl italic">
         The Voting dApp
       </Link>
-      <div className="rounded-md border border-[#61EFF2] px-2 py-1">
+      {/* Le bouton Reown vit dans un Shadow DOM : aucun CSS externe ne l'atteint.
+          Les custom properties, elles, héritent à travers la frontière. On les
+          pose INLINE sur ce wrapper (un ancêtre plus proche que le :root de
+          Reown l'emporte, et l'inline échappe à l'élagage de Lightning CSS) :
+          fond effacé, et texte repeint en azur puisque le blanc « invert » du
+          bouton plein disparaîtrait sur fond transparent. */}
+      <div
+        className="rounded-md border border-[#61EFF2] px-2 py-1"
+        style={{
+          '--apkt-tokens-core-backgroundAccentPrimary': 'transparent',
+          '--apkt-tokens-theme-textInvert': '#2f7fe0',
+        } as React.CSSProperties}
+      >
         <appkit-button />
       </div>
     </header>
