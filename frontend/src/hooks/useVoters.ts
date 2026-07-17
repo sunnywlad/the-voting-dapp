@@ -1,18 +1,10 @@
 'use client'
 
 import { useCallback, useMemo } from "react"
-import { getAddress, parseAbiItem, type Address } from "viem"
+import { getAddress, type Address } from "viem"
+import { voterRegisteredEvent } from "@/constants/events"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-// `indexed` est obligatoire ici, et n'est pas décoratif : le contrat durci
-// déclare `VoterRegistered(address indexed voterAddress)`, donc l'adresse voyage
-// dans topics[1], pas dans data. Une signature sans `indexed` produit pourtant le
-// MÊME topic0 (le hash ignore le mot-clé), si bien que getLogs ramène quand même
-// les logs — mais viem cherche alors l'adresse dans un `data` vide, échoue à la
-// décoder et, en mode non strict, renvoie `args.voterAddress === undefined`.
-// Le filtre en aval jetait donc silencieusement tous les électeurs.
-const voterRegisteredEvent = parseAbiItem("event VoterRegistered(address indexed voterAddress)")
 
 export type VoterEntry = { address: Address; blockNumber: bigint }
 

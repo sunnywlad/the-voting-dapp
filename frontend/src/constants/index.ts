@@ -3,6 +3,11 @@
 // délèguent : 0x06a7d26b7eb92982db2f795a9a063b4eccb32d36
 export const factoryAddress = "0x38b06dFefFE69d064C602D028e00cDb5406b27f8" as const;
 
+// Miroir de la constante MAX_PROPOSALS_PER_VOTER du contrat (voting.sol) :
+// pas de hook dédié pour une seule constante immuable, donc dupliquée ici
+// plutôt que d'ajouter un appel réseau pour une valeur qui ne change jamais.
+export const MAX_PROPOSALS_PER_VOTER = 3;
+
 // Bloc de déploiement de la factory (reçu du tx de création, journal Ignition) :
 // borne basse des getLogs sur VotingCreated. Chaque vote individuel tient son
 // propre deploymentBlock du blockNumber de son log VotingCreated.

@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { VoterRow, Chevron } from "@/components/VoterList"
 import SectionLabel from "@/components/SectionLabel"
+import CyanCheckbox from "@/components/CyanCheckbox"
+import SearchCriterionRow from "@/components/SearchCriterionRow"
 import { useCollapse } from "@/components/CollapseGroup"
+import { useDaySearch } from "@/hooks/useDaySearch"
 import type { VoterEntry } from "@/hooks/useVoters"
 import { PALETTE } from "@/lib/palette"
 
@@ -40,8 +43,6 @@ type VoterSearchProps = {
   onToggleFullWidth?: () => void
 }
 
-type BlockRange = { fromBlock: string; toBlock: string }
-
 /**
  * Recherche d'un électeur, par deux critères indépendants qui se COMPOSENT
  * (ET logique) quand tous deux ont été lancés : la date d'ajout, et
@@ -73,10 +74,7 @@ const VoterSearch = ({
   fullWidth = false,
   onToggleFullWidth,
 }: VoterSearchProps) => {
-  const [day, setDay] = useState("")
-  const [range, setRange] = useState<BlockRange | undefined>(undefined)
-  const [error, setError] = useState<string | undefined>(undefined)
-  const [isSearching, setIsSearching] = useState(false)
+  const { day, setDay, range, error, isSearching, search } = useDaySearch()
   // Texte tapé (addressText) vs critère réellement lancé (addressQuery) :
   // même discipline que day/range, pour que la liste ne bouge qu'au clic sur
   // le triangle, jamais à chaque frappe.
@@ -100,32 +98,6 @@ const VoterSearch = ({
   // valeur ne sert simplement pas : la carte y est toujours ouverte.
   const { expanded, toggle } = useCollapse("voter-search")
   const isOpen = panel || expanded
-
-  const search = async () => {
-    if (!day) return
-    setIsSearching(true)
-    setError(undefined)
-    setRange(undefined)
-    try {
-      const start = new Date(`${day}T00:00:00`)
-      const end = new Date(`${day}T23:59:59`)
-      const params = new URLSearchParams({
-        from: String(Math.floor(start.getTime() / 1000)),
-        to: String(Math.floor(end.getTime() / 1000)),
-      })
-      const res = await fetch(`/api/block-by-date?${params}`)
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error ?? "La recherche a échoué.")
-      setRange(body as BlockRange)
-    } catch (err) {
-      // Une date postérieure au dernier bloc miné n'existe pas encore pour
-      // Etherscan, qui répond en erreur : on le dit plutôt que de laisser
-      // croire à une absence d'électeurs.
-      setError(err instanceof Error ? err.message : "La recherche a échoué.")
-    } finally {
-      setIsSearching(false)
-    }
-  }
 
   // Lance le critère adresse : une chaîne vide n'est pas une recherche (elle
   // matcherait tout le monde), donc pas d'effet, comme `search` qui renonce
@@ -216,78 +188,71 @@ const VoterSearch = ({
                 la grille glisserait alors d'une cellule. */}
             <span aria-hidden className="h-0" />
 
-            <span className="shrink-0 text-sm text-foreground">date d&apos;ajout</span>
-            {/* Le champ reste grisé tant qu'il est vide (le "jj/mm/aaaa" du
-                navigateur n'est pas un placeholder qu'on puisse styler
-                autrement), et reprend l'encre normale dès qu'une date est
-                choisie. Sa bordure est celle d'une ligne d'électeur.
-                `min-w-0 w-full` : sous `w-fit`, la piste `1fr` sans ce filet
-                se dimensionnerait à son max-content et collapserait plutôt
-                que d'occuper la colonne — jamais de largeur en pixels ici. */}
-            <Input
-              type="date"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-              disabled={isSearching}
-              style={{ borderColor: PALETTE.cyan }}
-              className={`min-w-0 w-full ${day ? "" : "text-muted-foreground"}`}
+            <SearchCriterionRow
+              label={<>date d&apos;ajout</>}
+              input={
+                // Le champ reste grisé tant qu'il est vide (le "jj/mm/aaaa"
+                // du navigateur n'est pas un placeholder qu'on puisse
+                // styler autrement), et reprend l'encre normale dès qu'une
+                // date est choisie. Sa bordure est celle d'une ligne
+                // d'électeur. `min-w-0 w-full` : sous `w-fit`, la piste
+                // `1fr` sans ce filet se dimensionnerait à son max-content
+                // et collapserait plutôt que d'occuper la colonne — jamais
+                // de largeur en pixels ici.
+                <Input
+                  type="date"
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  disabled={isSearching}
+                  style={{ borderColor: PALETTE.cyan }}
+                  className={`min-w-0 w-full ${day ? "" : "text-muted-foreground"}`}
+                />
+              }
+              // Le triangle couché lance CE critère : même dessin, autre
+              // orientation, donc autre action — et il ne touche qu'à
+              // `range`, l'autre critère garde sa dernière valeur lancée.
+              onLaunch={search}
+              launchDisabled={!day || isSearching}
+              launchAriaLabel="Chercher les électeurs ajoutés ce jour-là"
             />
-            {/* Le triangle couché lance CE critère : même dessin, autre
-                orientation, donc autre action — et il ne touche qu'à `range`,
-                l'autre critère garde sa dernière valeur lancée. */}
-            <button
-              type="button"
-              onClick={search}
-              disabled={!day || isSearching}
-              aria-label="Chercher les électeurs ajoutés ce jour-là"
-              className="cursor-pointer p-1 disabled:cursor-default"
-            >
-              <Chevron open={false} direction="right" />
-            </button>
 
-            <span className="shrink-0 text-sm text-foreground">adresse</span>
-            <Input
-              type="text"
-              placeholder="0x…"
-              value={addressText}
-              onChange={(e) => setAddressText(e.target.value)}
-              style={{ borderColor: PALETTE.cyan }}
-              className="min-w-0 w-full"
+            <SearchCriterionRow
+              label={<>adresse</>}
+              input={
+                <Input
+                  type="text"
+                  placeholder="0x…"
+                  value={addressText}
+                  onChange={(e) => setAddressText(e.target.value)}
+                  style={{ borderColor: PALETTE.cyan }}
+                  className="min-w-0 w-full"
+                />
+              }
+              onLaunch={searchByAddress}
+              launchDisabled={!addressText.trim()}
+              launchAriaLabel="Chercher les électeurs par adresse"
             />
-            <button
-              type="button"
-              onClick={searchByAddress}
-              disabled={!addressText.trim()}
-              aria-label="Chercher les électeurs par adresse"
-              className="cursor-pointer p-1 disabled:cursor-default"
-            >
-              <Chevron open={false} direction="right" />
-            </button>
 
             {/* "propositions déposées" : n'a de sens qu'à partir de la phase
                 1 (dépôt ouvert), et seulement si Voting.tsx fournit la carte
                 (dérivée de proposalsQuery.proposals). */}
             {status !== undefined && status >= 1 && depositIdsByProposer && (
-              <>
-                <span className="shrink-0 text-sm text-foreground">propositions déposées</span>
-                <Input
-                  type="number"
-                  min="0"
-                  value={depositText}
-                  onChange={(e) => setDepositText(e.target.value)}
-                  style={{ borderColor: PALETTE.cyan }}
-                  className="min-w-0 w-full"
-                />
-                <button
-                  type="button"
-                  onClick={searchByDeposit}
-                  disabled={depositText.trim() === ""}
-                  aria-label="Chercher les électeurs par nombre de propositions déposées"
-                  className="cursor-pointer p-1 disabled:cursor-default"
-                >
-                  <Chevron open={false} direction="right" />
-                </button>
-              </>
+              <SearchCriterionRow
+                label={<>propositions déposées</>}
+                input={
+                  <Input
+                    type="number"
+                    min="0"
+                    value={depositText}
+                    onChange={(e) => setDepositText(e.target.value)}
+                    style={{ borderColor: PALETTE.cyan }}
+                    className="min-w-0 w-full"
+                  />
+                }
+                onLaunch={searchByDeposit}
+                launchDisabled={depositText.trim() === ""}
+                launchAriaLabel="Chercher les électeurs par nombre de propositions déposées"
+              />
             )}
           </div>
         )}
@@ -297,23 +262,12 @@ const VoterSearch = ({
             et seulement si Voting.tsx fournit l'ensemble des votants du tour
             courant (cf. useProposals). */}
         {isOpen && status !== undefined && status >= 3 && votersCurrentRound && (
-          <div className="flex items-center gap-2">
-            <span
-              className="inline-flex items-center rounded-sm"
-              style={{ border: `1px solid ${PALETTE.cyan}` }}
-            >
-              <input
-                type="checkbox"
-                id="voted-only"
-                checked={votedOnly}
-                onChange={(e) => setVotedOnly(e.target.checked)}
-                style={{ accentColor: PALETTE.cyan }}
-              />
-            </span>
-            <label htmlFor="voted-only" className="cursor-pointer text-sm text-foreground">
-              a voté au dernier tour
-            </label>
-          </div>
+          <CyanCheckbox
+            id="voted-only"
+            label="a voté au dernier tour"
+            checked={votedOnly}
+            onChange={setVotedOnly}
+          />
         )}
 
         {isOpen && error && (

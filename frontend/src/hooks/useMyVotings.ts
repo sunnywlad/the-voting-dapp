@@ -1,18 +1,15 @@
 'use client'
 
 import { useCallback } from "react"
-import { getAddress, parseAbiItem, type Address } from "viem"
+import { getAddress, type Address } from "viem"
 import { factoryAbi, factoryAddress, factoryDeploymentBlock } from "@/constants"
+import {
+  voterRegisteredEvent,
+  registrationRequestedEvent,
+  votingCreatedEvent,
+} from "@/constants/events"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-const voterRegisteredEvent = parseAbiItem("event VoterRegistered(address indexed voterAddress)")
-const registrationRequestedEvent = parseAbiItem(
-  "event RegistrationRequested(address indexed requester, string message)"
-)
-const votingCreatedEvent = parseAbiItem(
-  "event VotingCreated(address indexed voting, address indexed owner, string subject)"
-)
 
 export type MyVotingRole = "voter" | "requester" | "owner"
 

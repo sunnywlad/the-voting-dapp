@@ -2,15 +2,13 @@
 
 import { useEffect, useState } from "react"
 import { usePublicClient, useReadContract } from "wagmi"
-import { isAddress, parseAbiItem, type Address } from "viem"
+import { isAddress, type Address } from "viem"
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import Voting from "@/components/Voting"
+import LoadingCard from "@/components/LoadingCard"
 import { factoryAbi, factoryAddress, factoryDeploymentBlock } from "@/constants"
+import { votingCreatedEvent } from "@/constants/events"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-const votingCreatedEvent = parseAbiItem(
-  "event VotingCreated(address indexed voting, address indexed owner, string subject)"
-)
 
 type VoteRouteProps = {
   addressParam: string
@@ -23,14 +21,6 @@ const ErrorCard = () => (
       <CardDescription>
         Ce vote n&apos;existe pas ou n&apos;a pas été créé par la plateforme.
       </CardDescription>
-    </CardHeader>
-  </Card>
-)
-
-const LoadingCard = () => (
-  <Card className="mx-auto mt-16 max-w-md animate-pulse">
-    <CardHeader>
-      <CardTitle>Chargement…</CardTitle>
     </CardHeader>
   </Card>
 )
@@ -100,10 +90,10 @@ const VoteRoute = ({ addressParam }: VoteRouteProps) => {
   }, [publicClient, votingAddress, isFromFactoryQuery.data])
 
   if (!valid || !votingAddress) return <ErrorCard />
-  if (isFromFactoryQuery.isLoading) return <LoadingCard />
+  if (isFromFactoryQuery.isLoading) return <LoadingCard className="mx-auto mt-16 max-w-md" />
   if (isFromFactoryQuery.isError || isFromFactoryQuery.data !== true) return <ErrorCard />
   if (blockLookupFailed) return <ErrorCard />
-  if (deploymentBlock === undefined) return <LoadingCard />
+  if (deploymentBlock === undefined) return <LoadingCard className="mx-auto mt-16 max-w-md" />
 
   return (
     <Voting

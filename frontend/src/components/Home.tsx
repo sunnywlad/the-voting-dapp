@@ -11,6 +11,8 @@ import VotingRow from "@/components/VotingRow"
 import SectionLabel from "@/components/SectionLabel"
 import { Chevron } from "@/components/VoterList"
 import PlasmaGlobe from "@/components/PlasmaGlobe"
+import MenuEntry from "@/components/MenuEntry"
+import CyanCheckbox from "@/components/CyanCheckbox"
 import type { Address } from "viem"
 import type { Proposal } from "@/hooks/useProposals"
 import type { VotingSummary } from "@/hooks/useVotings"
@@ -18,6 +20,7 @@ import { useVotings } from "@/hooks/useVotings"
 import { useMyVotings } from "@/hooks/useMyVotings"
 import { useCreateVoting } from "@/hooks/useCreateVoting"
 import { factoryDeploymentBlock } from "@/constants"
+import { fetchBlockRange } from "@/lib/blockByDate"
 import { PALETTE } from "@/lib/palette"
 
 // Format français exact de la date/heure d'un bloc (remplace l'ancienne
@@ -53,31 +56,6 @@ const DECORATIVE_PROPOSALS: Proposal[] = Array.from({ length: 50 }, (_, i) => ({
 // Les cinq vues de la colonne d'accueil. `create`/`ongoing`/`mine` n'ont de
 // sens qu'un portefeuille connecté ; `finished`/`search` sont ouvertes à tous.
 type HomeView = "create" | "ongoing" | "finished" | "mine" | "search"
-
-type EntryProps = {
-  id: HomeView
-  label: string
-  selected: boolean
-  onClick: (id: HomeView) => void
-}
-
-// Même grammaire que SectionMenu : l'entrée active se signale UNIQUEMENT par un
-// filet cyan posé sous elle, jamais par un libellé qui changerait d'encre
-// (l'apparence d'un intitulé est la même partout sur le site). Le filet est
-// toujours là, transparent au repos, pour que rien ne bouge au changement de
-// vue. PAS de compte Kanit ici : la liste des votes est paginée et incomplète,
-// un compte affiché mentirait sur le total réel.
-const Entry = ({ id, label, selected, onClick }: EntryProps) => (
-  <button
-    type="button"
-    onClick={() => onClick(id)}
-    aria-current={selected ? "page" : undefined}
-    className="flex cursor-pointer items-baseline gap-2 border-b-2 pb-1"
-    style={{ borderColor: selected ? PALETTE.cyan : "transparent" }}
-  >
-    <SectionLabel>{label}</SectionLabel>
-  </button>
-)
 
 /**
  * Page d'accueil : un bandeau d'entrées (même grammaire que SectionMenu) au-
@@ -200,10 +178,13 @@ const Home = () => {
       setDateSearchError("Choisissez les deux dates.")
       return
     }
-    // Bornes du jour entier : début à 00:00, fin à 23:59:59, sans quoi une
-    // recherche « le 12 » raterait les votes créés en fin de journée du 12.
-    const fromTimestamp = Math.floor(new Date(`${dateFrom}T00:00:00Z`).getTime() / 1000)
-    const toTimestamp = Math.floor(new Date(`${dateTo}T23:59:59Z`).getTime() / 1000)
+    // Bornes du jour entier dans le fuseau LOCAL de l'utilisateur (pas UTC,
+    // sans le Z) : début à 00:00, fin à 23:59:59, sans quoi une recherche
+    // « le 12 » raterait les votes créés en fin de journée du 12 heure
+    // locale. Même règle que ProposalSearch/VoterSearch : « le 12 » tel
+    // qu'il l'a vécu.
+    const fromTimestamp = Math.floor(new Date(`${dateFrom}T00:00:00`).getTime() / 1000)
+    const toTimestamp = Math.floor(new Date(`${dateTo}T23:59:59`).getTime() / 1000)
     if (!Number.isFinite(fromTimestamp) || !Number.isFinite(toTimestamp)) {
       setDateSearchError("Dates invalides.")
       return
@@ -215,12 +196,7 @@ const Home = () => {
 
     setDateSearchLoading(true)
     try {
-      const res = await fetch(`/api/block-by-date?from=${fromTimestamp}&to=${toTimestamp}`)
-      const body = await res.json()
-      if (!res.ok) {
-        setDateSearchError(body.error ?? "Erreur lors de la recherche par date.")
-        return
-      }
+      const body = await fetchBlockRange(fromTimestamp, toTimestamp)
       const toBlock = BigInt(body.toBlock)
       // Aucun vote n'existait avant la factory : on ramène toute borne basse
       // en-deçà à factoryDeploymentBlock plutôt que d'interroger le néant.
@@ -234,8 +210,8 @@ const Home = () => {
       }
       loadRange(fromBlock, toBlock)
       setDateSearched(true)
-    } catch {
-      setDateSearchError("Erreur lors de la recherche par date.")
+    } catch (err) {
+      setDateSearchError(err instanceof Error ? err.message : "Erreur lors de la recherche par date.")
     } finally {
       setDateSearchLoading(false)
     }
@@ -409,20 +385,23 @@ const Home = () => {
 
         {/* Bandeau : entrée d'action « Créer » en tête (la plus à gauche) quand
             connecté, puis les vues de liste, la recherche en dernier. Même
-            grammaire que SectionMenu. */}
+            grammaire que SectionMenu (filet cyan sous l'entrée active, jamais
+            un libellé qui changerait d'encre). PAS de compte Kanit sur ces
+            entrées : la liste des votes est paginée et incomplète, un compte
+            affiché mentirait sur le total réel. */}
         <nav className="flex flex-wrap items-baseline gap-x-8 gap-y-2 font-serif">
           {isConnected && (
-            <Entry id="create" label="Créer" selected={view === "create"} onClick={selectView} />
+            <MenuEntry id="create" label="Créer" selected={view === "create"} onClick={selectView} />
           )}
           {isConnected && (
-            <Entry
+            <MenuEntry
               id="ongoing"
               label="Votes en cours"
               selected={view === "ongoing"}
               onClick={selectView}
             />
           )}
-          <Entry
+          <MenuEntry
             id="finished"
             label="Votes terminés"
             selected={view === "finished"}
@@ -434,7 +413,7 @@ const Home = () => {
               l'existence publique des votes (intitulés) ; le déroulé reste
               masqué, un clic mène à la page vote restreinte. */}
           {!isConnected && (
-            <Entry
+            <MenuEntry
               id="ongoing"
               label="Votes en cours"
               selected={view === "ongoing"}
@@ -442,9 +421,9 @@ const Home = () => {
             />
           )}
           {isConnected && (
-            <Entry id="mine" label="Mes votes" selected={view === "mine"} onClick={selectView} />
+            <MenuEntry id="mine" label="Mes votes" selected={view === "mine"} onClick={selectView} />
           )}
-          <Entry id="search" label="Rechercher" selected={view === "search"} onClick={selectView} />
+          <MenuEntry id="search" label="Rechercher" selected={view === "search"} onClick={selectView} />
         </nav>
 
         <div className="flex flex-col gap-3">
@@ -551,23 +530,7 @@ const Home = () => {
 
               {/* « terminé » : effet immédiat, cyan, affichée pour TOUS (l'affichage
                   recherche est aligné connecté/déconnecté). */}
-              <div className="flex items-center gap-2">
-                <span
-                  className="inline-flex items-center rounded-sm"
-                  style={{ border: `1px solid ${PALETTE.cyan}` }}
-                >
-                  <input
-                    type="checkbox"
-                    id="done-only"
-                    checked={doneOnly}
-                    onChange={(e) => setDoneOnly(e.target.checked)}
-                    style={{ accentColor: PALETTE.cyan }}
-                  />
-                </span>
-                <label htmlFor="done-only" className="cursor-pointer text-sm text-foreground">
-                  terminé
-                </label>
-              </div>
+              <CyanCheckbox id="done-only" label="terminé" checked={doneOnly} onChange={setDoneOnly} />
 
               {/* UN SEUL triangle pour toute la recherche (propriétaire + période) :
                   « terminé » reste immédiat, ce triangle lance les deux critères

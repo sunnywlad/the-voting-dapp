@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import type { Address } from "viem"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -8,11 +8,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ProposalRow, buildRankById } from "@/components/ProposalList"
 import { Chevron } from "@/components/VoterList"
 import SectionLabel from "@/components/SectionLabel"
+import SearchCriterionRow from "@/components/SearchCriterionRow"
 import { useCollapse } from "@/components/CollapseGroup"
+import { useDaySearch } from "@/hooks/useDaySearch"
 import type { Proposal } from "@/hooks/useProposals"
 import { PALETTE } from "@/lib/palette"
-
-type BlockRange = { fromBlock: string; toBlock: string }
 
 type ProposalSearchProps = {
   votingAddress: Address
@@ -81,10 +81,7 @@ const ProposalSearch = ({
   onToggleFullWidth,
   totalVotes,
 }: ProposalSearchProps) => {
-  const [day, setDay] = useState("")
-  const [range, setRange] = useState<BlockRange | undefined>(undefined)
-  const [error, setError] = useState<string | undefined>(undefined)
-  const [isSearching, setIsSearching] = useState(false)
+  const { day, setDay, range, error, isSearching, search } = useDaySearch()
   // Texte tapé (authorText) vs critère réellement lancé (authorQuery) : même
   // discipline que VoterSearch, pour que la liste ne bouge qu'au clic sur le
   // triangle, jamais à chaque frappe.
@@ -105,33 +102,7 @@ const ProposalSearch = ({
   const isOpen = panel || expanded
   // Rang GLOBAL sur toutes les propositions, pas sur les seuls résultats
   // filtrés : même classement que ProposalList.
-  const rankById = buildRankById(proposals)
-
-  const search = async () => {
-    if (!day) return
-    setIsSearching(true)
-    setError(undefined)
-    setRange(undefined)
-    try {
-      const start = new Date(`${day}T00:00:00`)
-      const end = new Date(`${day}T23:59:59`)
-      const params = new URLSearchParams({
-        from: String(Math.floor(start.getTime() / 1000)),
-        to: String(Math.floor(end.getTime() / 1000)),
-      })
-      const res = await fetch(`/api/block-by-date?${params}`)
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error ?? "La recherche a échoué.")
-      setRange(body as BlockRange)
-    } catch (err) {
-      // Une date postérieure au dernier bloc miné n'existe pas encore pour
-      // Etherscan, qui répond en erreur : on le dit plutôt que de laisser
-      // croire à une absence de propositions.
-      setError(err instanceof Error ? err.message : "La recherche a échoué.")
-    } finally {
-      setIsSearching(false)
-    }
-  }
+  const rankById = useMemo(() => buildRankById(proposals), [proposals])
 
   // Lance le critère auteur : une chaîne vide n'est pas une recherche (elle
   // matcherait tout le monde), donc pas d'effet, comme `search` qui renonce
@@ -212,84 +183,77 @@ const ProposalSearch = ({
                 sinon le mot-clé dans la troisième, celle du triangle. */}
             <span aria-hidden className="h-0" />
 
-            <span className="shrink-0 text-sm text-foreground">date d&apos;ajout</span>
-            {/* Le champ reste grisé tant qu'il est vide (le "jj/mm/aaaa" du
-                navigateur n'est pas un placeholder qu'on puisse styler
-                autrement), et reprend l'encre normale dès qu'une date est
-                choisie. `min-w-0 w-full` : sous `w-fit`, la piste `1fr` sans
-                ce filet se dimensionnerait à son max-content et
-                collapserait plutôt que d'occuper la colonne — jamais de
-                largeur en pixels ici. */}
-            <Input
-              type="date"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-              disabled={isSearching}
-              style={{ borderColor: PALETTE.cyan }}
-              className={`min-w-0 w-full ${day ? "" : "text-muted-foreground"}`}
+            <SearchCriterionRow
+              label={<>date d&apos;ajout</>}
+              input={
+                // Le champ reste grisé tant qu'il est vide (le "jj/mm/aaaa" du
+                // navigateur n'est pas un placeholder qu'on puisse styler
+                // autrement), et reprend l'encre normale dès qu'une date est
+                // choisie. `min-w-0 w-full` : sous `w-fit`, la piste `1fr` sans
+                // ce filet se dimensionnerait à son max-content et
+                // collapserait plutôt que d'occuper la colonne — jamais de
+                // largeur en pixels ici.
+                <Input
+                  type="date"
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  disabled={isSearching}
+                  style={{ borderColor: PALETTE.cyan }}
+                  className={`min-w-0 w-full ${day ? "" : "text-muted-foreground"}`}
+                />
+              }
+              // Le triangle couché lance CE critère : même dessin, autre
+              // orientation, donc autre action — et il ne touche qu'à
+              // `range`, l'autre critère garde sa dernière valeur lancée.
+              onLaunch={search}
+              launchDisabled={!day || isSearching}
+              launchAriaLabel="Chercher les propositions ajoutées ce jour-là"
             />
-            {/* Le triangle couché lance CE critère : même dessin, autre
-                orientation, donc autre action — et il ne touche qu'à
-                `range`, l'autre critère garde sa dernière valeur lancée. */}
-            <button
-              type="button"
-              onClick={search}
-              disabled={!day || isSearching}
-              aria-label="Chercher les propositions ajoutées ce jour-là"
-              className="cursor-pointer p-1 disabled:cursor-default"
-            >
-              <Chevron open={false} direction="right" />
-            </button>
 
-            <span className="shrink-0 text-sm text-foreground">auteur</span>
-            {/* `min-w-0 w-full` : sous `w-fit`, la piste `1fr` sans ce filet
-                se dimensionnerait à son max-content et collapserait plutôt
-                que d'occuper la colonne — jamais de largeur en pixels ici. */}
-            <Input
-              type="text"
-              placeholder="0x…"
-              value={authorText}
-              onChange={(e) => setAuthorText(e.target.value)}
-              style={{ borderColor: PALETTE.cyan }}
-              className="min-w-0 w-full"
+            <SearchCriterionRow
+              label={<>auteur</>}
+              input={
+                // `min-w-0 w-full` : sous `w-fit`, la piste `1fr` sans ce
+                // filet se dimensionnerait à son max-content et collapserait
+                // plutôt que d'occuper la colonne — jamais de largeur en
+                // pixels ici.
+                <Input
+                  type="text"
+                  placeholder="0x…"
+                  value={authorText}
+                  onChange={(e) => setAuthorText(e.target.value)}
+                  style={{ borderColor: PALETTE.cyan }}
+                  className="min-w-0 w-full"
+                />
+              }
+              // Triangle couché : lance CE critère, une action qui pousse en
+              // avant plutôt qu'un bouton texte.
+              onLaunch={searchByAuthor}
+              launchDisabled={!authorText.trim()}
+              launchAriaLabel="Chercher les propositions de cet auteur"
             />
-            {/* Triangle couché : lance CE critère, une action qui pousse en
-                avant plutôt qu'un bouton texte. */}
-            <button
-              type="button"
-              onClick={searchByAuthor}
-              disabled={!authorText.trim()}
-              aria-label="Chercher les propositions de cet auteur"
-              className="cursor-pointer p-1 disabled:cursor-default"
-            >
-              <Chevron open={false} direction="right" />
-            </button>
 
             {/* Troisième critère, "voix ≥ x" : les votes n'existent qu'à
                 partir de la phase 3 (session de vote ouverte), la ligne
                 n'apparaît donc pas avant — sans quoi le champ serait actif
                 sur un compteur qui vaut toujours 0. */}
             {status !== undefined && status >= 3 && (
-              <>
-                <span className="shrink-0 text-sm text-foreground">voix ≥</span>
-                <Input
-                  type="number"
-                  min="0"
-                  value={minVotesText}
-                  onChange={(e) => setMinVotesText(e.target.value)}
-                  style={{ borderColor: PALETTE.cyan }}
-                  className="min-w-0 w-full"
-                />
-                <button
-                  type="button"
-                  onClick={searchByMinVotes}
-                  disabled={minVotesText.trim() === ""}
-                  aria-label="Chercher les propositions par nombre minimum de voix"
-                  className="cursor-pointer p-1 disabled:cursor-default"
-                >
-                  <Chevron open={false} direction="right" />
-                </button>
-              </>
+              <SearchCriterionRow
+                label={<>voix ≥</>}
+                input={
+                  <Input
+                    type="number"
+                    min="0"
+                    value={minVotesText}
+                    onChange={(e) => setMinVotesText(e.target.value)}
+                    style={{ borderColor: PALETTE.cyan }}
+                    className="min-w-0 w-full"
+                  />
+                }
+                onLaunch={searchByMinVotes}
+                launchDisabled={minVotesText.trim() === ""}
+                launchAriaLabel="Chercher les propositions par nombre minimum de voix"
+              />
             )}
           </div>
         )}

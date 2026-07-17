@@ -5,8 +5,8 @@ import type { ReactElement, ReactNode } from "react"
 import { useAccount, useReadContract } from "wagmi"
 import { useQueryClient } from "@tanstack/react-query"
 import type { Address } from "viem"
-import { Card, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import LoadingCard from "@/components/LoadingCard"
 import AddVoter from "@/components/AddVoter"
 import AdminPanel from "@/components/AdminPanel"
 import VoterPanel from "@/components/VoterPanel"
@@ -22,7 +22,7 @@ import ParticipationCanal from "@/components/ParticipationCanal"
 import VoterSearch from "@/components/VoterSearch"
 import ProposalSearch from "@/components/ProposalSearch"
 import SectionLabel from "@/components/SectionLabel"
-import SectionMenu, { type SectionId } from "@/components/SectionMenu"
+import SectionMenu, { type SectionEntry, type SectionId } from "@/components/SectionMenu"
 import { CollapseGroup } from "@/components/CollapseGroup"
 import { useVotingRole } from "@/hooks/useVotingRole"
 import { useProposals } from "@/hooks/useProposals"
@@ -169,15 +169,21 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
       )
   )
 
-  // Nombre de demandes d'enregistrement EN ATTENTE : mêmes retranchement que
-  // RegistrationRequests (une demande jamais "consommée" par addVoter reste
-  // dans les logs, cf. son commentaire) — sert au compte Kanit de l'entrée «
-  // Demandes » du menu, calculé ici pour ne pas dupliquer la lecture des
-  // votants dans le composant.
-  const registeredVotersLower = new Set(votersQuery.voters.map((v) => v.toLowerCase()))
-  const pendingRequestsCount = registrationRequestsQuery.requests.filter(
-    (r) => !registeredVotersLower.has(r.requester.toLowerCase())
-  ).length
+  // Demandes d'enregistrement EN ATTENTE : les demandes moins celles déjà
+  // enregistrées — une demande jamais "consommée" par addVoter reste dans les
+  // logs (RegistrationRequested n'est jamais retiré côté contrat), donc sans
+  // ce retranchement une demande déjà approuvée réapparaîtrait comme
+  // "en attente". Calculé UNE SEULE FOIS ici (useMemo) plutôt que dans chacun
+  // des deux composants qui en avaient besoin (RegistrationRequests,
+  // RegistrationChain) : mêmes entrées, même dérivation, un seul endroit qui
+  // la porte.
+  const pendingRequests = useMemo(() => {
+    const registeredLower = new Set(votersQuery.voters.map((v) => v.toLowerCase()))
+    return registrationRequestsQuery.requests.filter(
+      (r) => !registeredLower.has(r.requester.toLowerCase())
+    )
+  }, [registrationRequestsQuery.requests, votersQuery.voters])
+  const pendingRequestsCount = pendingRequests.length
 
   // Owner et électeur ne s'excluent pas côté contrat (l'owner peut s'inscrire
   // lui-même) : les deux mentions coexistent donc dans le bandeau.
@@ -246,22 +252,58 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
   // proposition n'est encore possible, l'entrée disparaît du menu ET ne peut
   // jamais devenir la section effective.
   const showProposals = isMenuLayout
-  const defaultSection: SectionId = canDeposit
-    ? "deposit"
-    : canVote
-      ? "vote"
-      : canTieBreak
-        ? "tiebreak"
-        : canResult
-          ? "result"
-          : canAddVoter
-            ? "addvoter"
-            : canRequestRegistration
-              ? "request"
-              : showProposals
-                ? "proposals"
-                : "voters"
-  const rawSection: SectionId = selectedSection ?? defaultSection
+
+  // Structure UNIQUE qui porte l'ordre d'affichage, les libellés et les
+  // compteurs du menu : avant, cet ordre et cette liste de conditions étaient
+  // écrits une seconde fois dans SectionMenu.tsx (recalcul du même défaut à
+  // partir de huit props `show*`) — un seul tableau, une seule vérité, le
+  // menu se contente de le filtrer et de le rendre. L'ordre ci-dessous EST
+  // l'ordre d'affichage du menu (addvoter, request, deposit, vote, tiebreak,
+  // result, proposals, voters, requests, search) ; les booléens `can*`
+  // au-dessus, avec leurs commentaires de garde, restent la référence
+  // documentant pourquoi chaque section n'a de sens que dans telle phase —
+  // le tableau ne fait que les consommer.
+  const sections: SectionEntry[] = [
+    { id: "addvoter", label: "Ajouter", visible: canAddVoter },
+    { id: "request", label: "Demander", visible: canRequestRegistration },
+    {
+      id: "deposit",
+      label: "Déposer",
+      visible: canDeposit,
+      count: proposalsCount ?? 0,
+    },
+    {
+      id: "vote",
+      label: "Voter",
+      visible: canVote,
+      count: hasVoted && votedProposalId !== undefined ? `#${votedProposalId}` : undefined,
+    },
+    { id: "tiebreak", label: "Départage", visible: canTieBreak },
+    { id: "result", label: "Résultat", visible: canResult },
+    {
+      id: "proposals",
+      label: "Propositions",
+      visible: showProposals,
+      count: proposalsQuery.proposals.length,
+    },
+    { id: "voters", label: "Électeurs", visible: true, count: votersQuery.entries.length },
+    { id: "requests", label: "Demandes", visible: canSeeRequests, count: pendingRequestsCount },
+    { id: "search", label: "Rechercher", visible: true },
+  ]
+
+  // Défaut : la PREMIÈRE entrée visible du tableau, "requests" et "search"
+  // exclus (ces deux-là ne sont jamais un défaut — la cascade d'origine ne
+  // les retournait jamais, ce ne sont pas des actions de proue). Les six
+  // premières entrées (addvoter, request, deposit, vote, tiebreak, result)
+  // s'excluent mutuellement (aucune phase ne rend deux de leurs gardes vraies
+  // à la fois), puis proposals, puis voters : l'ordre du tableau reproduit
+  // exactement cette cascade. "voters" est TOUJOURS visible, donc il y a
+  // toujours un défaut — le `?? "voters"` ci-dessous ne se déclenche jamais
+  // en pratique, il ne fait que satisfaire TypeScript sur le typage de
+  // `.find`.
+  const defaultSection: SectionId =
+    sections.find((s) => s.visible && s.id !== "requests" && s.id !== "search")?.id ?? "voters"
+
   // Filet de sécurité : une section mémorisée peut ne plus être valable pour
   // le rôle courant (ex. "deposit" choisi puis perte du rôle électeur après
   // un changement de compte connecté, ou passage de la phase 1 à la phase 2,
@@ -269,19 +311,13 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
   // puis changement de phase ou de rôle, ou "addvoter"/"request"/"requests"
   // choisi puis sortie de la phase 0 ou perte du rôle qui l'autorisait) — on
   // retombe alors sur le défaut de la phase plutôt que de laisser la colonne
-  // vide, ce qui n'est jamais permis en phases 0-5. "phases" a disparu du
-  // menu, plus de garde à faire pour elle.
+  // vide, ce qui n'est jamais permis en phases 0-5. Remplace l'ancien filet à
+  // huit cas écrits à la main : la visibilité vit maintenant dans le tableau,
+  // il suffit de la consulter.
   const effectiveSection: SectionId =
-    (rawSection === "deposit" && !canDeposit) ||
-    (rawSection === "vote" && !canVote) ||
-    (rawSection === "tiebreak" && !canTieBreak) ||
-    (rawSection === "result" && !canResult) ||
-    (rawSection === "addvoter" && !canAddVoter) ||
-    (rawSection === "request" && !canRequestRegistration) ||
-    (rawSection === "requests" && !canSeeRequests) ||
-    (rawSection === "proposals" && !showProposals)
-      ? defaultSection
-      : rawSection
+    selectedSection !== undefined && sections.find((s) => s.id === selectedSection)?.visible
+      ? selectedSection
+      : defaultSection
 
   // Sections à liste, seules éligibles au plein écran (Déposer/Ajouter/Demander
   // sont des formulaires, Départage/Résultat des panneaux owner/public). Le
@@ -323,11 +359,7 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
   if (!mounted) {
     return (
       <main className="mx-auto mt-16 max-w-md">
-        <Card className="animate-pulse">
-          <CardHeader>
-            <CardTitle>Chargement…</CardTitle>
-          </CardHeader>
-        </Card>
+        <LoadingCard />
       </main>
     )
   }
@@ -561,23 +593,13 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
         {isSceneLayout && (
           <div className="lg:col-span-2">
             <SectionMenu
+              // Le menu ne filtre plus lui-même sur la visibilité : on ne lui
+              // passe que les entrées déjà visibles, dans l'ordre du tableau
+              // ci-dessus — il n'a qu'à les rendre.
+              sections={sections.filter((s) => s.visible)}
               selected={effectiveSection}
+              defaultId={defaultSection}
               onSelect={setSelectedSection}
-              showDeposit={canDeposit}
-              showVote={canVote}
-              showTieBreak={canTieBreak}
-              showResult={canResult}
-              showAddVoter={canAddVoter}
-              showRequest={canRequestRegistration}
-              showRequests={canSeeRequests}
-              showProposals={showProposals}
-              proposalsCount={proposalsQuery.proposals.length}
-              votersCount={votersQuery.entries.length}
-              requestsCount={pendingRequestsCount}
-              myProposalsCount={proposalsCount ?? 0}
-              votedLabel={
-                hasVoted && votedProposalId !== undefined ? `#${votedProposalId}` : undefined
-              }
             />
           </div>
         )}
@@ -667,7 +689,7 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                   entries={votersQuery.entries}
                   owner={owner}
                   requests={registrationRequestsQuery.requests}
-                  registeredVoters={votersQuery.voters}
+                  pendingRequests={pendingRequests}
                   inFlight={inFlight.map((entry) => entry.address)}
                   isLoading={votersQuery.isLoading || registrationRequestsQuery.isLoading}
                   isError={votersQuery.isError || registrationRequestsQuery.isError}
@@ -848,9 +870,8 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
                 <RegistrationRequests
                   votingAddress={votingAddress}
                   status={status}
-                  requests={registrationRequestsQuery.requests}
+                  pending={pendingRequests}
                   isError={registrationRequestsQuery.isError}
-                  registeredVoters={votersQuery.voters}
                   refetch={refetchAll}
                   onSubmitted={handleSubmitted}
                   panel
@@ -975,11 +996,7 @@ const Voting = ({ votingAddress, deploymentBlock, subject }: VotingProps) => {
             </div>
           </>
         ) : (
-          <Card className="mx-auto w-full max-w-md animate-pulse">
-            <CardHeader>
-              <CardTitle>Chargement…</CardTitle>
-            </CardHeader>
-          </Card>
+          <LoadingCard className="mx-auto w-full max-w-md" />
         )}
         </div>
       </CollapseGroup>

@@ -7,6 +7,7 @@ import { Chevron } from "@/components/VoterList"
 import SectionLabel from "@/components/SectionLabel"
 import { useVotingWrite } from "@/hooks/useVotingWrite"
 import { PALETTE } from "@/lib/palette"
+import { MAX_PROPOSALS_PER_VOTER } from "@/constants"
 
 type VoterPanelProps = {
   votingAddress: Address
@@ -21,10 +22,6 @@ type VoterPanelProps = {
   // bas.
   panel?: boolean
 }
-
-// Miroir de MAX_PROPOSALS_PER_VOTER côté contrat (cf. voting.sol) : plafond
-// PAR électeur, pas global.
-const MAX_PROPOSALS_PER_VOTER = 3
 
 /**
  * Panneau électeur : proposer une description. Voter se fait désormais

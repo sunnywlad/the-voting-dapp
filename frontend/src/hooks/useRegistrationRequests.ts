@@ -1,13 +1,10 @@
 'use client'
 
 import { useCallback } from "react"
-import { parseAbiItem, type Address } from "viem"
+import type { Address } from "viem"
+import { registrationRequestedEvent } from "@/constants/events"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-const registrationRequestedEvent = parseAbiItem(
-  "event RegistrationRequested(address indexed requester, string message)"
-)
 
 export type RegistrationRequest = {
   requester: Address

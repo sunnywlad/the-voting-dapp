@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import RetryAlert from "@/components/RetryAlert"
 import type { VoterEntry } from "@/hooks/useVoters"
 import type { RegistrationRequest } from "@/hooks/useRegistrationRequests"
+import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { shortAddress } from "@/lib/utils"
 import { PALETTE } from "@/lib/palette"
 
@@ -147,8 +148,17 @@ type RegistrationChainProps = {
   // Propriétaire du vote : signalé nommément dans les popovers, il s'inscrit
   // souvent lui-même et ne joint jamais de message (il n'a rien à demander).
   owner: Address | undefined
+  // TOUTES les demandes, approuvées comprises : sert uniquement à
+  // `messageByAddress`, pour afficher le message d'un électeur déjà scellé
+  // dans les popovers (une demande approuvée reste dans les logs, cf.
+  // Voting.tsx). La file en attente, elle, vient de `pendingRequests`
+  // ci-dessous — deux props plutôt qu'un filtre refait ici, la plus simple
+  // façon de servir les deux usages sans rien casser.
   requests: RegistrationRequest[]
-  registeredVoters: Address[]
+  // Demandes déjà nettes des électeurs enregistrés (dérivées une seule fois
+  // par Voting.tsx, cf. son `pendingRequests`) : ce composant n'a plus qu'à
+  // retirer celles en vol (inFlightSet) pour obtenir sa file d'attente.
+  pendingRequests: RegistrationRequest[]
   inFlight: Address[]
   isLoading: boolean
   isError: boolean
@@ -176,7 +186,7 @@ const RegistrationChain = ({
   entries,
   owner,
   requests,
-  registeredVoters,
+  pendingRequests,
   inFlight,
   isLoading,
   isError,
@@ -185,38 +195,23 @@ const RegistrationChain = ({
   deploymentBlock,
 }: RegistrationChainProps) => {
   const stageWrapRef = useRef<HTMLDivElement | null>(null)
-  const [reducedMotion, setReducedMotion] = useState(false)
+  const reducedMotion = useReducedMotion()
   const [popover, setPopover] = useState<PopoverState | null>(null)
 
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
-    setReducedMotion(mq.matches)
-    const onChange = () => setReducedMotion(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
-  }, [])
-
-  const registeredSet = useMemo(
-    () => new Set(registeredVoters.map((a) => a.toLowerCase())),
-    [registeredVoters]
-  )
   const inFlightSet = useMemo(() => new Set(inFlight.map((a) => a.toLowerCase())), [inFlight])
   const messageByAddress = useMemo(
     () => new Map(requests.map((r) => [r.requester.toLowerCase(), r.message])),
     [requests]
   )
 
-  // File des demandes en attente : les demandes MOINS celles déjà
-  // enregistrées MOINS celles en vol (une demande en vol vit dans l'anneau,
+  // File des demandes en attente : `pendingRequests` arrive déjà nette des
+  // électeurs enregistrés (retranchement fait une fois par Voting.tsx), il ne
+  // reste qu'à retirer celles en vol (une demande en vol vit dans l'anneau,
   // pas dans la file — c'est là que se joue le glissement visuel de la file
   // vers le bloc en formation).
   const pendingQueue = useMemo(
-    () =>
-      requests.filter(
-        (r) =>
-          !registeredSet.has(r.requester.toLowerCase()) && !inFlightSet.has(r.requester.toLowerCase())
-      ),
-    [requests, registeredSet, inFlightSet]
+    () => pendingRequests.filter((r) => !inFlightSet.has(r.requester.toLowerCase())),
+    [pendingRequests, inFlightSet]
   )
 
   // UN ÉLECTEUR = UN MAILLON, aucun regroupement. Un regroupement (par bloc ou
@@ -250,14 +245,14 @@ const RegistrationChain = ({
       key: "ring",
       isRing: true,
       count: ringDots.length,
-      eyebrow: `En cours d'inscription — ${ringDots.length} transaction(s)`,
+      eyebrow: `En cours d'inscription : ${ringDots.length} transaction(s)`,
       dots: ringDots,
     }
     const sealedNodes: ClusterNode[] = sealedShown.map((e) => ({
       key: e.address.toLowerCase(),
       isRing: false,
       count: 1,
-      eyebrow: `Électeur enregistré — bloc #${e.blockNumber.toString()}`,
+      eyebrow: `Électeur enregistré au bloc #${e.blockNumber.toString()}`,
       dots: [
         {
           address: e.address,
@@ -277,7 +272,7 @@ const RegistrationChain = ({
       key: "deployment",
       isRing: false,
       count: 1,
-      eyebrow: `Contrat déployé — bloc #${deploymentBlock.toString()}`,
+      eyebrow: `Contrat déployé au bloc #${deploymentBlock.toString()}`,
       dots: [
         {
           address: votingAddress,

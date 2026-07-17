@@ -2,14 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { usePublicClient } from "wagmi"
-import { parseAbiItem, type Address } from "viem"
+import type { Address } from "viem"
 import { factoryAddress, factoryDeploymentBlock, contractAbi } from "@/constants"
+import { votingCreatedEvent } from "@/constants/events"
 import type { PublicClient } from "@/hooks/useEventDb"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-const votingCreatedEvent = parseAbiItem(
-  "event VotingCreated(address indexed voting, address indexed owner, string subject)"
-)
 
 // Taille d'une tranche de pagination, en blocs : c'est aussi la fenêtre par
 // défaut chargée au premier rendu (les DEFAULT_WINDOW_BLOCKS derniers blocs,

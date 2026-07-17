@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import RetryAlert from "@/components/RetryAlert"
 import { Chevron } from "@/components/VoterList"
 import type { Proposal } from "@/hooks/useProposals"
+import { useReducedMotion } from "@/hooks/useReducedMotion"
 import { contractAbi } from "@/constants"
 import { PALETTE } from "@/lib/palette"
 
@@ -173,16 +174,8 @@ const PlasmaGlobe = ({
   decorative = false,
 }: PlasmaGlobeProps) => {
   const stageWrapRef = useRef<HTMLDivElement | null>(null)
-  const [reducedMotion, setReducedMotion] = useState(false)
+  const reducedMotion = useReducedMotion()
   const [popover, setPopover] = useState<PopoverState | null>(null)
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
-    setReducedMotion(mq.matches)
-    const onChange = () => setReducedMotion(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
-  }, [])
 
   const mode = modeFromStatus(status, currentRound)
 

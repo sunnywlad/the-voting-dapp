@@ -11,9 +11,12 @@ import { shortAddress } from "@/lib/utils"
 type RegistrationRequestsProps = {
   votingAddress: Address
   status: number | undefined
-  requests: RegistrationRequest[]
+  // Déjà nettes des électeurs enregistrés : le retranchement (une demande
+  // jamais "consommée" par addVoter reste dans les logs, cf. le contrat) vit
+  // désormais dans Voting.tsx (useMemo `pendingRequests`), calculé une seule
+  // fois plutôt que dans chaque composant qui en a besoin.
+  pending: RegistrationRequest[]
   isError: boolean
-  registeredVoters: Address[]
   refetch: () => void
   // cf. AddVoter : notifie Voting AVANT l'envoi, pour peupler `inFlight`.
   onSubmitted?: (address: Address) => void
@@ -24,19 +27,16 @@ type RegistrationRequestsProps = {
 }
 
 /**
- * Panneau owner : demandes d'enregistrement en attente. La liste brute de
- * useRegistrationRequests contient TOUTES les demandes jamais émises,
- * y compris celles déjà approuvées (RegistrationRequested n'est jamais
- * "consommé" par addVoter, cf. son natspec côté contrat) : on retranche donc
- * ici les adresses déjà présentes dans useVoters pour ne proposer "Ajouter"
- * que sur ce qui reste réellement en attente.
+ * Panneau owner : demandes d'enregistrement en attente. `pending` arrive déjà
+ * nette des adresses déjà enregistrées (retranchement fait une fois par
+ * Voting.tsx, cf. son commentaire sur `pendingRequests`) : ce composant ne
+ * fait plus que l'afficher.
  */
 const RegistrationRequests = ({
   votingAddress,
   status,
-  requests,
+  pending,
   isError,
-  registeredVoters,
   refetch,
   onSubmitted,
   panel = false,
@@ -44,9 +44,6 @@ const RegistrationRequests = ({
   const { write, isPending } = useVotingWrite(votingAddress, refetch)
 
   if (status !== 0) return null
-
-  const registered = new Set(registeredVoters.map((v) => v.toLowerCase()))
-  const pending = requests.filter((r) => !registered.has(r.requester.toLowerCase()))
 
   return (
     <Card>

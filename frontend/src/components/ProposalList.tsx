@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Address } from "viem"
 import { Card, CardHeader, CardContent } from "@/components/ui/card"
 import RetryAlert from "@/components/RetryAlert"
@@ -15,12 +15,25 @@ import { PALETTE } from "@/lib/palette"
 // standard) : rang = 1 + (nombre de propositions à voix strictement
 // supérieures), calculé sur la liste COMPLÈTE des propositions. Réutilisé par
 // ProposalSearch pour un rang global cohérent avec ProposalList.
+//
+// Tri d'une copie par voix décroissantes, puis UN SEUL parcours qui assigne le
+// rang : une proposition partage le rang de la précédente si elle a le même
+// nombre de voix, sinon elle prend rang = index+1 (position dans le tri
+// décroissant, qui vaut exactement 1 + le nombre de propositions
+// strictement supérieures). O(n log n) au lieu du O(n²) d'un filter par
+// proposition.
 export const buildRankById = (proposals: Proposal[]): Map<number, number> => {
+  const sorted = [...proposals].sort((a, b) => b.currentRoundVoteCount - a.currentRoundVoteCount)
   const m = new Map<number, number>()
-  for (const p of proposals) {
-    const higher = proposals.filter((q) => q.currentRoundVoteCount > p.currentRoundVoteCount).length
-    m.set(p.id, higher + 1)
-  }
+  let rank = 0
+  let previousVotes: number | undefined
+  sorted.forEach((p, i) => {
+    if (previousVotes === undefined || p.currentRoundVoteCount !== previousVotes) {
+      rank = i + 1
+    }
+    m.set(p.id, rank)
+    previousVotes = p.currentRoundVoteCount
+  })
   return m
 }
 
@@ -211,7 +224,7 @@ const ProposalList = ({
   // valeur ne sert simplement pas.
   const { expanded, toggle } = useCollapse("proposals")
   const isOpen = panel || expanded
-  const rankById = buildRankById(proposals)
+  const rankById = useMemo(() => buildRankById(proposals), [proposals])
 
   return (
     <Card>

@@ -11,6 +11,7 @@ import { useVoterDetails } from "@/hooks/useVoterDetails"
 import type { VoterEntry } from "@/hooks/useVoters"
 import { shortAddress } from "@/lib/utils"
 import { PALETTE } from "@/lib/palette"
+import { MAX_PROPOSALS_PER_VOTER } from "@/constants"
 
 // Chevron cyan, le même dessin partout : il replie/déplie, il pointe vers le
 // bas au repos et vers le haut une fois ouvert. Il emprunte le cyan de la
@@ -56,11 +57,6 @@ export const Chevron = ({
     </svg>
   )
 }
-
-// Miroir de la constante MAX_PROPOSALS_PER_VOTER du contrat (voting.sol) :
-// pas de hook dédié pour une seule constante immuable, donc dupliquée ici
-// plutôt que d'ajouter un appel réseau pour une valeur qui ne change jamais.
-const MAX_PROPOSALS_PER_VOTER = 3
 
 type VoterListProps = {
   votingAddress: Address

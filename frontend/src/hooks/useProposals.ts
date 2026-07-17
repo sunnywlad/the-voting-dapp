@@ -2,16 +2,11 @@
 
 import { useCallback } from "react"
 import { useReadContract } from "wagmi"
-import { parseAbiItem, type Address } from "viem"
+import type { Address } from "viem"
 import { contractAbi } from "@/constants"
+import { proposalRegisteredEvent, tieBreakStartedEvent, votedEvent } from "@/constants/events"
 import { useEventDb, type PublicClient } from "@/hooks/useEventDb"
 import { getLogsChunked } from "@/lib/getLogsChunked"
-
-const proposalRegisteredEvent = parseAbiItem(
-  "event ProposalRegistered(uint256 indexed proposalId, address indexed proposer, string description)"
-)
-const tieBreakStartedEvent = parseAbiItem("event TieBreakStarted(uint8 round)")
-const votedEvent = parseAbiItem("event Voted(address indexed voter, uint256 indexed proposalId)")
 
 export type Proposal = {
   id: number
