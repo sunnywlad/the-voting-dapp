@@ -5,57 +5,57 @@ pragma solidity 0.8.28;
 import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {Voting} from "./voting.sol";
 
-/// @title VotingFactory - déploie des instances de Voting en clones EIP-1167
+/// @title VotingFactory - deploys Voting instances as EIP-1167 clones
 /// @author Wladimir Blaise
-/// @notice Point d'entrée unique pour créer un nouveau vote : createVoting déploie un clone
-///         minimal de Voting et l'initialise atomiquement avec l'appelant comme owner.
-/// @dev Permissionless et volontairement SANS owner : la factory ne détient aucun fonds, ne
-///      possède aucun paramètre modifiable, et ne fait que déployer des clones vers une
-///      implémentation immuable. Un owner ajouterait une surface d'attaque sans aucun bénéfice.
+/// @notice Single entry point to create a new vote: createVoting deploys a minimal
+///         clone of Voting and initializes it atomically with the caller as owner.
+/// @dev Permissionless and deliberately WITHOUT owner: the factory holds no funds, has
+///      no mutable parameter, and only deploys clones pointing to an immutable
+///      implementation. An owner would add attack surface with no benefit.
 contract VotingFactory {
-    /// @notice Adresse de l'implémentation Voting que tous les clones délèguent.
-    /// @dev immutable : inscrite dans le bytecode plutôt qu'en storage, donc aucun setter, aucun
-    ///      slot à corrompre après déploiement.
+    /// @notice Address of the Voting implementation all clones delegate to.
+    /// @dev immutable: written into bytecode rather than storage, so no setter, no
+    ///      slot to corrupt after deployment.
     address public immutable implementation;
 
-    /// @notice Vrai pour toute adresse de clone effectivement créée par cette factory.
-    /// @dev Garde-fou anti-phishing du frontend : une URL /vote/[address] n'est un vote légitime
-    ///      que si isFromFactory[address] vaut true, ce qui exclut tout contrat Voting déployé
-    ///      (ou cloné) hors de cette factory.
+    /// @notice True for any clone address actually created by this factory.
+    /// @dev Frontend anti-phishing guard: a /vote/[address] URL is a legitimate vote
+    ///      only if isFromFactory[address] is true, which excludes any Voting contract
+    ///      deployed (or cloned) outside this factory.
     mapping(address => bool) public isFromFactory;
 
-    /// @notice Longueur maximale, en octets, du sujet optionnel joint à la création d'un vote.
-    /// @dev Même discipline que MAX_REQUEST_MESSAGE_LENGTH côté Voting : sans plafond, subject
-    ///      deviendrait un canal de publication arbitraire dans les logs.
+    /// @notice Maximum length, in bytes, of the optional subject attached to vote creation.
+    /// @dev Same discipline as MAX_REQUEST_MESSAGE_LENGTH on the Voting side: without a
+    ///      cap, subject would become an arbitrary publication channel in the logs.
     uint256 public constant MAX_SUBJECT_LENGTH = 140;
 
-    /// @notice Levée quand subject dépasse MAX_SUBJECT_LENGTH octets.
+    /// @notice Raised when subject exceeds MAX_SUBJECT_LENGTH bytes.
     error SubjectTooLong();
 
-    /// @notice Émis à chaque nouveau vote créé.
-    /// @dev Le blockNumber de ce log sert de deploymentBlock au frontend pour borner ses getLogs
-    ///      sur le clone créé. subject n'est délibérément PAS indexé (un champ indexé ne stocke
-    ///      que son hash) ni jamais écrit en storage : il ne vit que dans ce log, coût nul.
-    /// @param voting L'adresse du clone Voting nouvellement déployé.
-    /// @param owner L'adresse qui administre ce vote (l'appelant de createVoting).
-    /// @param subject Intitulé libre du vote, éventuellement vide, plafonné à
-    ///        MAX_SUBJECT_LENGTH octets.
+    /// @notice Emitted on every new vote created.
+    /// @dev This log's blockNumber serves as deploymentBlock for the frontend's getLogs
+    ///      on the created clone. subject is deliberately NOT indexed (an indexed field
+    ///      only stores its hash) nor written to storage: it lives only in this log, free.
+    /// @param voting Address of the newly deployed Voting clone.
+    /// @param owner Address that administers this vote (the caller of createVoting).
+    /// @param subject Free-form vote title, possibly empty, capped at
+    ///        MAX_SUBJECT_LENGTH bytes.
     event VotingCreated(address indexed voting, address indexed owner, string subject);
 
-    /// @notice Déploie l'implémentation Voting que tous les clones futurs délégueront.
-    /// @dev La factory déploie elle-même l'implémentation plutôt que de la recevoir en argument :
-    ///      un seul module Ignition suffit, sans risque de câbler une implémentation non liée.
+    /// @notice Deploys the Voting implementation all future clones will delegate to.
+    /// @dev The factory deploys the implementation itself rather than receiving it as an
+    ///      argument: a single Ignition module suffices, no risk of wiring an unrelated one.
     constructor() {
         implementation = address(new Voting());
     }
 
-    /// @notice Crée un nouveau vote : déploie un clone de Voting et le confie à l'appelant.
-    /// @dev Clone et initialize(msg.sender) s'exécutent dans la MÊME transaction : aucune fenêtre
-    ///      de front-running n'existe entre déploiement et prise de possession (voir
-    ///      AlreadyInitialized côté Voting). subject est optionnel, jamais écrit en storage.
-    /// @param subject Intitulé libre du vote, éventuellement vide, plafonné à
-    ///        MAX_SUBJECT_LENGTH octets.
-    /// @return voting L'adresse du clone Voting nouvellement créé et initialisé.
+    /// @notice Creates a new vote: deploys a Voting clone and hands it to the caller.
+    /// @dev Clone and initialize(msg.sender) execute in the SAME transaction: no
+    ///      front-running window exists between deployment and takeover (see
+    ///      AlreadyInitialized on the Voting side). subject is optional, never stored.
+    /// @param subject Free-form vote title, possibly empty, capped at
+    ///        MAX_SUBJECT_LENGTH bytes.
+    /// @return voting Address of the newly created and initialized Voting clone.
     function createVoting(string calldata subject) external returns (address voting) {
         if (bytes(subject).length > MAX_SUBJECT_LENGTH) revert SubjectTooLong();
 

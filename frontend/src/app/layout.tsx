@@ -7,8 +7,8 @@ import { Toaster } from "@/components/ui/sonner"
 import { ethereal, kanit, libreBaskerville } from "@/lib/fonts"
 
 export const metadata: Metadata = {
-  title: "Projet3 Voting",
-  description: "Writing in progress",
+  title: "the-voting-dapp",
+  description: "A decentralised way of voting",
 };
 
 export default function RootLayout({

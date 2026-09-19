@@ -2,84 +2,84 @@
 
 pragma solidity 0.8.28;
 
-/// @title Voting : un processus de vote de propositions à tour unique, restreint par whitelist,
-///        avec tours de départage en cas d'égalité
+/// @title Voting: a single-round proposal voting process, restricted by whitelist,
+///        with tie-break rounds in case of a tie
 /// @author Wladimir Blaise
-/// @notice Processus piloté par l'owner : enregistrer les votants, collecter les propositions,
-///         voter, puis dépouiller. Si le dépouillement constate plusieurs propositions à égalité
-///         au meilleur score, la session rouvre pour un nouveau tour restreint aux propositions
-///         à égalité, jusqu'à MAX_ROUNDS tours au total. Si le dernier tour reste à égalité,
-///         l'owner choisit le vainqueur parmi les propositions à égalité.
-/// @dev Aucune boucle nulle part dans ce contrat : la proposition gagnante est suivie de façon
-///      incrémentale par setVote, y compris entre les tours de départage. Déployé en clone
-///      EIP-1167 par VotingFactory, voir initialize et le natspec de owner pour le piège clone.
+/// @notice Process driven by the owner: register voters, collect proposals, vote,
+///         then tally. If the tally finds several proposals tied for the best score,
+///         the session reopens for a new round restricted to the tied proposals, up
+///         to MAX_ROUNDS rounds total. If the last round is still tied, the owner
+///         picks the winner among the tied proposals.
+/// @dev No loop anywhere in this contract: the winning proposal is tracked
+///      incrementally by setVote, including across tie-break rounds. Deployed as an
+///      EIP-1167 clone by VotingFactory, see initialize and owner's natspec for the clone trap.
 contract Voting {
 
-    /// @notice Id de la proposition actuellement en tête du vote, pour le tour en cours.
-    /// @dev Mis à jour de façon incrémentale par setVote, remis à 0 (GENESIS) à chaque tour.
-    ///      PACKING : winningProposalID/winningCount/tiedLeadersCount, retypés en uint128/uint64/
-    ///      uint64, tiennent dans UN SEUL slot ; sûr par construction, bornés sous leurs plafonds.
+    /// @notice Id of the proposal currently leading the vote, for the ongoing round.
+    /// @dev Updated incrementally by setVote, reset to 0 (GENESIS) at each round.
+    ///      PACKING: winningProposalID/winningCount/tiedLeadersCount, retyped as uint128/uint64/
+    ///      uint64, fit in ONE SINGLE slot; safe by construction, bounded under their caps.
     uint128 public winningProposalID;
 
-    /// @notice Nombre de votes du leader du tour en cours (c'est-à-dire le compteur de
-    ///         proposalsArray[winningProposalID] dans voteCountsByRound[currentRound]).
-    /// @dev Maintenu en parallèle de winningProposalID par setVote, remis à 0 à chaque tour.
-    ///      Voir le natspec de winningProposalID pour le packing du trio.
+    /// @notice Vote count of the leader of the ongoing round (i.e. the counter of
+    ///         proposalsArray[winningProposalID] in voteCountsByRound[currentRound]).
+    /// @dev Maintained in parallel with winningProposalID by setVote, reset to 0 each round.
+    ///      See winningProposalID's natspec for the trio's packing.
     uint64 public winningCount;
 
-    /// @notice Nombre de propositions DISTINCTES partageant actuellement le meilleur score
-    ///         de ce tour.
-    /// @dev 0 sans vote, 1 avec un leader incontesté, >1 en égalité ; suit ce compte sans jamais
-    ///      itérer proposalsArray, car un vote n'incrémente un compteur que de 1 exactement.
-    ///      Repasse à 1 sur un nouveau leader strict (setVote), à 0 à chaque nouveau tour.
+    /// @notice Number of DISTINCT proposals currently sharing the best score
+    ///         of this round.
+    /// @dev 0 with no vote, 1 with an undisputed leader, >1 on a tie; tracks this count without
+    ///      ever iterating proposalsArray, since a vote only ever increments a counter by 1.
+    ///      Resets to 1 on a new strict leader (setVote), to 0 at each new round.
     uint64 public tiedLeadersCount;
 
-    /// @notice Instantané du score gagnant du tour précédent, utilisé pour filtrer l'éligibilité
-    ///         à partir du tour 2 (voir setVote).
-    /// @dev Fixé par tallyVotes juste avant d'incrémenter currentRound, inutilisé tant que
-    ///      currentRound == 1. Reste en uint256, hors packing : écrit une fois par tour, jamais
-    ///      sur le chemin chaud de setVote.
+    /// @notice Snapshot of the previous round's winning score, used to filter eligibility
+    ///         from round 2 onward (see setVote).
+    /// @dev Set by tallyVotes right before incrementing currentRound, unused while
+    ///      currentRound == 1. Stays uint256, outside packing: written once per round, never
+    ///      on setVote's hot path.
     uint256 public previousWinningCount;
 
-    /// @notice L'administrateur du vote, celui qui pilote tout le workflow.
-    /// @dev Fixé une fois par initialize, jamais par le constructeur (voir currentRound) ; immuable
-    ///      ensuite, sans transferOwnership. PACKING : déclaré juste avant currentRound/
-    ///      awaitingOwnerTieBreak/workflowStatus, ces quatre champs partagent UN SEUL slot.
+    /// @notice The vote's administrator, the one who drives the whole workflow.
+    /// @dev Set once by initialize, never by the constructor (see currentRound); immutable
+    ///      afterward, no transferOwnership. PACKING: declared right before currentRound/
+    ///      awaitingOwnerTieBreak/workflowStatus, these four fields share ONE SINGLE slot.
     address public owner;
 
-    /// @notice Tour de vote en cours, débutant à 1.
-    /// @dev PIÈGE CLONE : un clone n'exécute jamais le constructeur, son storage démarre à zéro ;
-    ///      d'où l'absence d'initialiseur `= 1`, posé par initialize. Sert de clé dans
-    ///      voteCountsByRound et de référence pour Voter.lastVotedRound. Packé avec owner.
+    /// @notice Ongoing voting round, starting at 1.
+    /// @dev CLONE TRAP: a clone never executes the constructor, its storage starts at zero;
+    ///      hence no `= 1` initializer, set by initialize instead. Used as a key in
+    ///      voteCountsByRound and as a reference for Voter.lastVotedRound. Packed with owner.
     uint8 public currentRound;
 
-    /// @notice Plafond strict du nombre de tours de vote qu'une égalité peut déclencher.
-    /// @dev Si le tour MAX_ROUNDS lui-même se termine à égalité, le contrat cesse de tenter de
-    ///      départager par le vote et laisse l'owner décider via resolveTie (voir
+    /// @notice Strict cap on the number of voting rounds a tie can trigger.
+    /// @dev If round MAX_ROUNDS itself ends in a tie, the contract stops trying to
+    ///      break it by vote and lets the owner decide via resolveTie (see
     ///      awaitingOwnerTieBreak).
     uint8 public constant MAX_ROUNDS = 3;
 
-    /// @notice True une fois que le tour MAX_ROUNDS s'est terminé toujours à égalité, en attente
-    ///         que l'owner appelle resolveTie.
-    /// @dev Délibérément PAS un nouveau membre de WorkflowStatus : le workflow reste à
-    ///      VotingSessionEnded pour ne pas décaler par leur index tous les statuts que le frontend
-    ///      code en dur ; ce bool est le seul bit d'info à lire en plus. Packé avec owner.
+    /// @notice True once round MAX_ROUNDS has ended still tied, awaiting
+    ///         the owner to call resolveTie.
+    /// @dev Deliberately NOT a new WorkflowStatus member: the workflow stays at
+    ///      VotingSessionEnded so as not to shift by index every status the frontend
+    ///      hardcodes; this bool is the only extra bit of info to read. Packed with owner.
     bool public awaitingOwnerTieBreak;
 
-    /// @notice Nombre maximum de propositions qu'un seul votant peut soumettre.
-    /// @dev Plafond PAR VOTANT, pas global : un plafond global permettrait aux premiers proposants
-    ///      de remplir le quota et de censurer ceux qui soumettent plus tard, ce qui est pire.
+    /// @notice Maximum number of proposals a single voter may submit.
+    /// @dev Cap PER VOTER, not global: a global cap would let the first proposers
+    ///      fill the quota and censor those who submit later, which is worse.
     uint8 public constant MAX_PROPOSALS_PER_VOTER = 3;
 
-    /// @notice Longueur maximale, en octets, du message joint à une demande d'enregistrement.
-    /// @dev Sans plafond, requestRegistration deviendrait un canal de publication arbitraire dans
-    ///      les logs, coûteux mais illimité. 140 octets suffisent à se présenter à l'owner.
+    /// @notice Maximum length, in bytes, of the message attached to a registration request.
+    /// @dev Without a cap, requestRegistration would become an arbitrary publication channel in
+    ///      the logs, costly but unbounded. 140 bytes suffice to introduce oneself to the owner.
     uint256 public constant MAX_REQUEST_MESSAGE_LENGTH = 140;
 
-    /// @notice État par votant.
-    /// @dev Packé dans un seul slot de 32 octets (bool+bool+uint8+uint8+uint224). lastVotedRound
-    ///      remplace hasVoted : un votant a voté au tour COURANT ssi lastVotedRound == currentRound,
-    ///      ce qui réinitialise "a voté" entre les tours à coût de storage ZÉRO, sans boucle.
+    /// @notice Per-voter state.
+    /// @dev Packed into a single 32-byte slot (bool+bool+uint8+uint8+uint224). lastVotedRound
+    ///      replaces hasVoted: a voter has voted in the CURRENT round iff lastVotedRound == currentRound,
+    ///      which resets "has voted" between rounds at ZERO storage cost, no loop.
     struct Voter {
         bool isRegistered;
         bool hasRequested;
@@ -88,10 +88,10 @@ contract Voting {
         uint224 votedProposalId;
     }
 
-    /// @notice Vue en mémoire seule d'un Voter, telle qu'exposée aux appelants de getVoter.
-    /// @dev Conserve l'ABI externe déjà connue (hasVoted est DÉRIVÉ, pas stocké, voir getVoter).
-    ///      votedProposalId est élargi en uint256 sans effet sur l'encodage ABI, qui utilise de
-    ///      toute façon un mot de 32 octets quelle que soit la taille du uint.
+    /// @notice Memory-only view of a Voter, as exposed to callers of getVoter.
+    /// @dev Keeps the already known external ABI (hasVoted is DERIVED, not stored, see getVoter).
+    ///      votedProposalId is widened to uint256 with no effect on ABI encoding, which uses
+    ///      a 32-byte word regardless of the uint's size anyway.
     struct VoterView {
         bool isRegistered;
         bool hasVoted;
@@ -99,16 +99,16 @@ contract Voting {
         uint256 votedProposalId;
     }
 
-    /// @notice Vue MÉMOIRE d'une proposition et son compteur de votes, telle qu'exposée par
-    ///         getOneProposal. Ne correspond à aucun type stocké en storage.
-    /// @dev voteCount est reconstruit à l'appel depuis voteCountsByRound[currentRound][_id], voir
-    ///      getOneProposal ; proposalsArray ne stocke que description (voir plus bas).
+    /// @notice MEMORY view of a proposal and its vote count, as exposed by
+    ///         getOneProposal. Matches no type stored in storage.
+    /// @dev voteCount is rebuilt on call from voteCountsByRound[currentRound][_id], see
+    ///      getOneProposal; proposalsArray only stores description (see below).
     struct ProposalView {
         string description;
         uint voteCount;
     }
 
-    /// @notice Les étapes du processus de vote, dans l'ordre où l'owner doit les enchaîner.
+    /// @notice The steps of the voting process, in the order the owner must chain them.
     enum WorkflowStatus {
         RegisteringVoters,
         ProposalsRegistrationStarted,
@@ -118,157 +118,157 @@ contract Voting {
         VotesTallied
     }
 
-    /// @notice Étape courante du processus de vote.
-    /// @dev Packé avec owner, currentRound et awaitingOwnerTieBreak dans le même slot de storage,
-    ///      voir le natspec de owner pour le détail du packing.
+    /// @notice Current step of the voting process.
+    /// @dev Packed with owner, currentRound and awaitingOwnerTieBreak in the same storage slot,
+    ///      see owner's natspec for the packing detail.
     WorkflowStatus public workflowStatus;
 
-    /// @notice Descriptions de toutes les propositions soumises, l'index 0 étant GENESIS.
-    /// @dev Ne stocke QUE description : voteCount n'est jamais écrit ici, il vit dans
-    ///      voteCountsByRound (voir plus bas) et n'est recombiné en struct ProposalView qu'en mémoire,
-    ///      par getOneProposal. Jamais redimensionné entre les tours (voir setVote).
+    /// @notice Descriptions of all submitted proposals, index 0 being GENESIS.
+    /// @dev Stores ONLY description: voteCount is never written here, it lives in
+    ///      voteCountsByRound (see below) and is only recombined into a ProposalView struct in
+    ///      memory, by getOneProposal. Never resized across rounds (see setVote).
     string[] proposalsArray;
 
-    /// @notice Registre des votants par adresse.
+    /// @notice Registry of voters by address.
     mapping(address => Voter) voters;
 
-    /// @notice Compteurs de votes par tour, par proposition.
-    /// @dev C'est ce qui est réellement dépouillé en direct. Indexer par tour donne à chaque
-    ///      nouveau tour un compteur neuf à zéro par proposition, à coût gaz NUL et sans boucle :
-    ///      un slot de mapping non touché se lit simplement comme 0.
+    /// @notice Vote counters per round, per proposal.
+    /// @dev This is what is actually tallied live. Indexing by round gives each
+    ///      new round a fresh, zero counter per proposal, at ZERO gas cost and no loop:
+    ///      an untouched mapping slot simply reads as 0.
     mapping(uint8 => mapping(uint256 => uint256)) private voteCountsByRound;
 
-    /// @notice Émis dès qu'un votant est whitelisté.
-    /// @param voterAddress L'adresse qui a été enregistrée.
+    /// @notice Emitted as soon as a voter is whitelisted.
+    /// @param voterAddress The address that was registered.
     event VoterRegistered(address indexed voterAddress);
 
-    /// @notice Émis lorsqu'une adresse demande à être enregistrée comme votant.
-    /// @dev N'accorde AUCUN droit : addVoter reste l'unique porte d'entrée dans la whitelist. Sert
-    ///      de base de données au panneau d'administration de l'owner, qui filtre ces logs pour
-    ///      approuver chaque demandeur d'un clic.
-    /// @param requester L'adresse qui a demandé son enregistrement.
-    /// @param message Message libre du demandeur à l'owner, éventuellement vide. Jamais stocké,
-    ///        seulement émis : il vit dans les logs publics, à jamais et pour tous, l'owner ne
-    ///        peut que l'ignorer, pas l'effacer. Plafonné par MAX_REQUEST_MESSAGE_LENGTH.
+    /// @notice Emitted when an address requests to be registered as a voter.
+    /// @dev Grants NO right: addVoter remains the sole entry point into the whitelist. Serves
+    ///      as a database for the owner's admin panel, which filters these logs to
+    ///      approve each requester with one click.
+    /// @param requester The address that requested registration.
+    /// @param message Free-form message from the requester to the owner, possibly empty. Never
+    ///        stored, only emitted: it lives in the public logs, forever and for everyone, the
+    ///        owner can only ignore it, not erase it. Capped by MAX_REQUEST_MESSAGE_LENGTH.
     event RegistrationRequested(address indexed requester, string message);
 
-    /// @notice Émis chaque fois que l'owner fait avancer le processus.
-    /// @param previousStatus L'étape que le workflow quittait.
-    /// @param newStatus L'étape que le workflow a atteinte.
+    /// @notice Emitted each time the owner advances the process.
+    /// @param previousStatus The step the workflow was leaving.
+    /// @param newStatus The step the workflow reached.
     event WorkflowStatusChange(WorkflowStatus previousStatus, WorkflowStatus newStatus);
 
-    /// @notice Émis lorsqu'une nouvelle proposition est enregistrée.
-    /// @dev description n'est délibérément PAS indexé : un champ indexé ne stocke que son hash
-    ///      keccak256, pas la chaîne elle-même, ce qui empêcherait le frontend de la relire depuis
-    ///      les logs. proposer alimente aussi le tableau de bord "propositions par votant".
-    /// @param proposalId Index de la nouvelle proposition dans proposalsArray.
-    /// @param proposer L'adresse du votant qui a soumis cette proposition.
-    /// @param description Le texte de la proposition tel que soumis.
+    /// @notice Emitted when a new proposal is registered.
+    /// @dev description is deliberately NOT indexed: an indexed field only stores its keccak256
+    ///      hash, not the string itself, which would prevent the frontend from reading it back
+    ///      from the logs. proposer also feeds the "proposals per voter" dashboard.
+    /// @param proposalId Index of the new proposal in proposalsArray.
+    /// @param proposer Address of the voter who submitted this proposal.
+    /// @param description The proposal's text as submitted.
     event ProposalRegistered(uint256 indexed proposalId, address indexed proposer, string description);
 
-    /// @notice Émis lorsqu'un votant whitelisté dépose son vote.
-    /// @param voter L'adresse du votant.
-    /// @param proposalId L'id de la proposition pour laquelle il a voté.
+    /// @notice Emitted when a whitelisted voter casts their vote.
+    /// @param voter Address of the voter.
+    /// @param proposalId Id of the proposal voted for.
     event Voted(address indexed voter, uint indexed proposalId);
 
-    /// @notice Émis lorsque tallyVotes détecte une égalité et rouvre le vote pour un nouveau tour.
-    /// @param round Le nouveau currentRound qui vient de démarrer.
+    /// @notice Emitted when tallyVotes detects a tie and reopens the vote for a new round.
+    /// @param round The new currentRound that just started.
     event TieBreakStarted(uint8 round);
 
-    /// @notice Émis lorsque l'owner départage une égalité au tour MAX_ROUNDS via resolveTie.
-    /// @param proposalId La proposition choisie par l'owner comme vainqueur final.
+    /// @notice Emitted when the owner breaks a tie at round MAX_ROUNDS via resolveTie.
+    /// @param proposalId The proposal chosen by the owner as final winner.
     event TieResolvedByOwner(uint256 proposalId);
 
-    /// @notice Émis lorsque le tour MAX_ROUNDS se termine toujours à égalité et que la décision
-    ///         passe à l'owner.
-    /// @dev Sans cet événement, la transition d'awaitingOwnerTieBreak serait invisible dans les
-    ///      logs : le statut du workflow ne change pas, seul le flag bascule.
+    /// @notice Emitted when round MAX_ROUNDS still ends tied and the decision
+    ///         passes to the owner.
+    /// @dev Without this event, the awaitingOwnerTieBreak transition would be invisible in the
+    ///      logs: the workflow status does not change, only the flag flips.
     event TieAwaitingOwnerResolution();
 
-    /// @notice Levée quand une fonction réservée à l'owner est appelée par une autre adresse.
+    /// @notice Raised when a function reserved to the owner is called by another address.
     error NotTheOwner();
 
-    /// @notice Levée quand initialize est appelée alors que owner est déjà défini.
-    /// @dev owner != address(0) est le témoin d'une initialisation déjà survenue, aussi bien pour
-    ///      un clone déjà initialisé que pour un appel direct sur l'implémentation (voir le
-    ///      natspec du constructeur).
+    /// @notice Raised when initialize is called while owner is already set.
+    /// @dev owner != address(0) is the witness of an initialization already having occurred,
+    ///      both for an already-initialized clone and for a direct call on the implementation
+    ///      (see the constructor's natspec).
     error AlreadyInitialized();
 
-    /// @notice Levée quand initialize reçoit address(0) comme owner.
+    /// @notice Raised when initialize receives address(0) as owner.
     error InvalidOwner();
 
-    /// @notice Levée quand requestRegistration est appelée par une adresse déjà whitelistée.
+    /// @notice Raised when requestRegistration is called by an already whitelisted address.
     error VoterAlreadyRegistered();
 
-    /// @notice Levée quand requestRegistration est rappelée par une adresse qui avait déjà
-    ///         demandé son enregistrement.
+    /// @notice Raised when requestRegistration is called again by an address that had already
+    ///         requested registration.
     error AlreadyRequested();
 
-    /// @notice Levée quand le message joint à requestRegistration dépasse
-    ///         MAX_REQUEST_MESSAGE_LENGTH octets.
+    /// @notice Raised when the message attached to requestRegistration exceeds
+    ///         MAX_REQUEST_MESSAGE_LENGTH bytes.
     error RequestMessageTooLong();
 
-    /// @notice Levée quand une adresse non enregistrée appelle une fonction réservée aux votants.
+    /// @notice Raised when an unregistered address calls a function reserved to voters.
     error NotAVoter();
 
-    /// @notice Levée quand addProposal reçoit une description vide.
+    /// @notice Raised when addProposal receives an empty description.
     error EmptyProposal();
 
-    /// @notice Levée quand un votant a déjà soumis MAX_PROPOSALS_PER_VOTER propositions.
+    /// @notice Raised when a voter has already submitted MAX_PROPOSALS_PER_VOTER proposals.
     error MaxProposalsPerVoterReached();
 
-    /// @notice Levée quand un votant ayant déjà voté au tour courant rappelle setVote.
+    /// @notice Raised when a voter who already voted in the current round calls setVote again.
     error VoterAlreadyVoted();
 
-    /// @notice Levée quand setVote cible un id hors des bornes de proposalsArray.
+    /// @notice Raised when setVote targets an id out of proposalsArray's bounds.
     error ProposalNotFound();
 
-    /// @notice Levée quand setVote (tour >= 2) ou resolveTie cible une proposition qui n'était
-    ///         pas parmi les leaders à égalité du tour en cours de résolution.
+    /// @notice Raised when setVote (round >= 2) or resolveTie targets a proposal that was
+    ///         not among the tied leaders of the round being resolved.
     error NotATiedProposal();
 
-    /// @notice Levée quand une fonction est appelée hors de l'étape de workflow attendue.
-    /// @param expected L'étape que la fonction exige.
-    /// @param current L'étape réellement en cours.
+    /// @notice Raised when a function is called outside the expected workflow step.
+    /// @param expected The step the function requires.
+    /// @param current The step actually in progress.
     error WrongWorkflowStatus(WorkflowStatus expected, WorkflowStatus current);
 
-    /// @notice Levée quand tallyVotes est appelée alors qu'une égalité du tour MAX_ROUNDS est
-    ///         déjà en attente de resolveTie.
+    /// @notice Raised when tallyVotes is called while a tie at round MAX_ROUNDS is
+    ///         already awaiting resolveTie.
     error TieBreakPendingOwnerResolution();
 
-    /// @notice Levée quand resolveTie est appelée alors qu'il n'y a aucun départage en attente.
+    /// @notice Raised when resolveTie is called while no tie-break is pending.
     error NoTieToResolve();
 
-    /// @notice Adresse morte utilisée comme owner de l'implémentation, jamais un vote réel.
+    /// @notice Dead address used as owner of the implementation, never a real vote.
     address constant IMPLEMENTATION_OWNER = 0x000000000000000000000000000000000000dEaD;
 
-    /// @dev Restreint une fonction à l'owner du vote.
+    /// @dev Restricts a function to the vote's owner.
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotTheOwner();
         _;
     }
 
-    /// @dev Restreint une fonction à une étape précise du workflow, placé APRÈS onlyOwner/
-    ///      onlyVoters dans la liste des modificateurs pour préserver leur priorité de revert.
+    /// @dev Restricts a function to a precise workflow step, placed AFTER onlyOwner/
+    ///      onlyVoters in the modifier list to preserve their revert priority.
     modifier atStatus(WorkflowStatus expected) {
         if (workflowStatus != expected) revert WrongWorkflowStatus(expected, workflowStatus);
         _;
     }
 
-    /// @notice Déploie l'IMPLÉMENTATION, jamais un vote utilisable directement.
-    /// @dev owner est mis à une adresse morte (IMPLEMENTATION_OWNER) plutôt qu'à address(0), qui
-    ///      laisserait initialize appelable sur l'implémentation elle-même (le guard
-    ///      AlreadyInitialized ne mord que si owner est déjà non nul), ou au déployeur.
+    /// @notice Deploys the IMPLEMENTATION, never a vote usable directly.
+    /// @dev owner is set to a dead address (IMPLEMENTATION_OWNER) rather than address(0), which
+    ///      would leave initialize callable on the implementation itself (the
+    ///      AlreadyInitialized guard only bites if owner is already non-zero), or to the deployer.
     constructor() {
         owner = IMPLEMENTATION_OWNER;
     }
 
-    /// @notice Initialise un clone fraîchement déployé par VotingFactory : fixe son owner et pose
-    ///         l'état que le constructeur posait auparavant.
-    /// @dev PIÈGE CLONE (voir currentRound) : remplace le constructeur, qu'un clone n'exécute
-    ///      jamais, pour owner et currentRound = 1. Appelable une seule fois : AlreadyInitialized
-    ///      bloque le front-running de VotingFactory.createVoting et tout ré-appel ultérieur.
-    /// @param _owner L'adresse qui devient l'administrateur de ce vote.
+    /// @notice Initializes a clone freshly deployed by VotingFactory: sets its owner and sets
+    ///         the state the constructor used to set beforehand.
+    /// @dev CLONE TRAP (see currentRound): replaces the constructor, which a clone never
+    ///      executes, for owner and currentRound = 1. Callable only once: AlreadyInitialized
+    ///      blocks front-running of VotingFactory.createVoting and any later re-call.
+    /// @param _owner Address that becomes this vote's administrator.
     function initialize(address _owner) external {
         if (owner != address(0)) revert AlreadyInitialized();
         if (_owner == address(0)) revert InvalidOwner();
@@ -276,7 +276,7 @@ contract Voting {
         currentRound = 1;
     }
 
-    /// @dev Restreint une fonction aux adresses enregistrées via addVoter.
+    /// @dev Restricts a function to addresses registered via addVoter.
     modifier onlyVoters() {
         if (!voters[msg.sender].isRegistered) revert NotAVoter();
         _;
@@ -284,11 +284,11 @@ contract Voting {
 
     // ::::::::::::: GETTERS ::::::::::::: //
 
-    /// @notice Lit l'état stocké d'un votant.
-    /// @dev hasVoted est DÉRIVÉ, pas stocké : vrai ssi lastVotedRound == currentRound (voir le
-    ///      natspec de Voter pour la réinitialisation par tour gratuite que ça permet).
-    /// @param _addr L'adresse à consulter.
-    /// @return Une struct VoterView exposant la forme familière { isRegistered, hasVoted,
+    /// @notice Reads a voter's stored state.
+    /// @dev hasVoted is DERIVED, not stored: true iff lastVotedRound == currentRound (see
+    ///      Voter's natspec for the free per-round reset this allows).
+    /// @param _addr Address to query.
+    /// @return A VoterView struct exposing the familiar shape { isRegistered, hasVoted,
     ///         proposalsCount, votedProposalId }.
     function getVoter(address _addr) external onlyVoters view returns (VoterView memory) {
         Voter storage voter = voters[_addr];
@@ -300,11 +300,11 @@ contract Voting {
         });
     }
 
-    /// @notice Lit une proposition, avec son compteur de votes pour le tour EN COURS.
-    /// @dev voteCount est reconstruit en mémoire depuis voteCountsByRound[currentRound][_id] ;
-    ///      proposalsArray ne stocke que la description (voir son natspec).
-    /// @param _id Index dans proposalsArray.
-    /// @return La struct ProposalView à cet index, voteCount reflétant le tour en cours.
+    /// @notice Reads a proposal, with its vote count for the CURRENT round.
+    /// @dev voteCount is rebuilt in memory from voteCountsByRound[currentRound][_id];
+    ///      proposalsArray only stores the description (see its natspec).
+    /// @param _id Index in proposalsArray.
+    /// @return The ProposalView struct at this index, voteCount reflecting the ongoing round.
     function getOneProposal(uint _id) external onlyVoters view returns (ProposalView memory) {
         return ProposalView({
             description: proposalsArray[_id],
@@ -314,9 +314,9 @@ contract Voting {
 
     // ::::::::::::: REGISTRATION ::::::::::::: //
 
-    /// @notice Whiteliste une adresse en tant que votant.
-    /// @dev Réservé à l'owner, et uniquement tant que le workflow est à RegisteringVoters.
-    /// @param _addr L'adresse à enregistrer.
+    /// @notice Whitelists an address as a voter.
+    /// @dev Reserved to the owner, and only while the workflow is at RegisteringVoters.
+    /// @param _addr Address to register.
     function addVoter(address _addr) external onlyOwner atStatus(WorkflowStatus.RegisteringVoters) {
         if (voters[_addr].isRegistered) revert VoterAlreadyRegistered();
 
@@ -324,12 +324,12 @@ contract Voting {
         emit VoterRegistered(_addr);
     }
 
-    /// @notice Signale à l'owner qu'une adresse souhaite être enregistrée comme votant.
-    /// @dev Callable par QUICONQUE ; n'accorde toujours AUCUN droit (voir RegistrationRequested).
-    ///      hasRequested (packé dans Voter) sert d'anti-spam en storage : sans lui une adresse
-    ///      pourrait réémettre l'événement indéfiniment et polluer les logs de l'owner.
-    /// @param _message Message libre à l'owner, éventuellement vide, plafonné à
-    ///        MAX_REQUEST_MESSAGE_LENGTH octets (voir le natspec de RegistrationRequested).
+    /// @notice Signals to the owner that an address wishes to be registered as a voter.
+    /// @dev Callable by ANYONE; still grants NO right (see RegistrationRequested).
+    ///      hasRequested (packed in Voter) serves as storage anti-spam: without it an address
+    ///      could re-emit the event indefinitely and pollute the owner's logs.
+    /// @param _message Free-form message to the owner, possibly empty, capped at
+    ///        MAX_REQUEST_MESSAGE_LENGTH bytes (see RegistrationRequested's natspec).
     function requestRegistration(string calldata _message) external atStatus(WorkflowStatus.RegisteringVoters) {
         if (voters[msg.sender].isRegistered) revert VoterAlreadyRegistered();
         if (voters[msg.sender].hasRequested) revert AlreadyRequested();
@@ -341,11 +341,11 @@ contract Voting {
 
     // ::::::::::::: PROPOSAL ::::::::::::: //
 
-    /// @notice Soumet une nouvelle proposition.
-    /// @dev Revert si la description est vide, ou si l'appelant a déjà atteint
-    ///      MAX_PROPOSALS_PER_VOTER (un plafond par votant uniquement, voir le natspec de cette
-    ///      constante pour comprendre pourquoi il n'y a délibérément pas de plafond global).
-    /// @param _desc Le texte de la proposition.
+    /// @notice Submits a new proposal.
+    /// @dev Reverts if the description is empty, or if the caller has already reached
+    ///      MAX_PROPOSALS_PER_VOTER (a per-voter cap only, see this constant's natspec
+    ///      for why there is deliberately no global cap).
+    /// @param _desc The proposal's text.
     function addProposal(string calldata _desc)
         external
         onlyVoters
@@ -363,11 +363,11 @@ contract Voting {
 
     // ::::::::::::: VOTE ::::::::::::: //
 
-    /// @notice Dépose le vote de l'appelant pour une proposition, pour le tour en cours.
-    /// @dev Maintient winningProposalID/winningCount/tiedLeadersCount de façon incrémentale : un
-    ///      dépassement strict repasse tiedLeadersCount à 1, une égalité l'incrémente. Dès le tour
-    ///      2, seules les propositions à égalité du tour PRÉCÉDENT sont votables (test O(1)).
-    /// @param _id Index dans proposalsArray de la proposition votée.
+    /// @notice Casts the caller's vote for a proposal, for the ongoing round.
+    /// @dev Maintains winningProposalID/winningCount/tiedLeadersCount incrementally: a strict
+    ///      overtake resets tiedLeadersCount to 1, a tie increments it. From round 2 onward,
+    ///      only proposals tied in the PREVIOUS round are votable (O(1) test).
+    /// @param _id Index in proposalsArray of the voted proposal.
     function setVote(uint _id) external onlyVoters atStatus(WorkflowStatus.VotingSessionStarted) {
         Voter storage voter = voters[msg.sender];
         if (voter.lastVotedRound == currentRound) revert VoterAlreadyVoted();
@@ -394,34 +394,34 @@ contract Voting {
 
     // ::::::::::::: STATE ::::::::::::: //
 
-    /// @notice Ouvre la phase d'enregistrement des propositions et sème la proposition GENESIS.
-    /// @dev La proposition GENESIS est ajoutée à l'index 0 sans émettre ProposalRegistered, par
-    ///      conception : le frontend compte sur son silence.
+    /// @notice Opens the proposal registration phase and seeds the GENESIS proposal.
+    /// @dev The GENESIS proposal is added at index 0 without emitting ProposalRegistered, by
+    ///      design: the frontend relies on its silence.
     function startProposalsRegistering() external onlyOwner atStatus(WorkflowStatus.RegisteringVoters) {
         proposalsArray.push("GENESIS");
         _changeStatus(WorkflowStatus.ProposalsRegistrationStarted);
     }
 
-    /// @notice Ferme la phase d'enregistrement des propositions.
+    /// @notice Closes the proposal registration phase.
     function endProposalsRegistering() external onlyOwner atStatus(WorkflowStatus.ProposalsRegistrationStarted) {
         _changeStatus(WorkflowStatus.ProposalsRegistrationEnded);
     }
 
-    /// @notice Ouvre la session de vote.
+    /// @notice Opens the voting session.
     function startVotingSession() external onlyOwner atStatus(WorkflowStatus.ProposalsRegistrationEnded) {
         _changeStatus(WorkflowStatus.VotingSessionStarted);
     }
 
-    /// @notice Ferme la session de vote.
+    /// @notice Closes the voting session.
     function endVotingSession() external onlyOwner atStatus(WorkflowStatus.VotingSessionStarted) {
         _changeStatus(WorkflowStatus.VotingSessionEnded);
     }
 
-    /// @notice Finalise le processus, ou rouvre le vote pour un tour de départage, ou transmet
-    ///         la décision à l'owner si le tour MAX_ROUNDS est toujours à égalité.
-    /// @dev Pure transition de statut/compteurs, sans boucle : tiedLeadersCount <= 1 (zéro vote
-    ///      inclus) finalise vers VotesTallied ; > 1 avec tours restants rouvre un tour ; > 1 au
-    ///      tour MAX_ROUNDS passe la main à l'owner via awaitingOwnerTieBreak.
+    /// @notice Finalizes the process, or reopens the vote for a tie-break round, or hands
+    ///         the decision to the owner if round MAX_ROUNDS is still tied.
+    /// @dev Pure status/counter transition, no loop: tiedLeadersCount <= 1 (zero votes
+    ///      included) finalizes to VotesTallied; > 1 with rounds remaining reopens a round; > 1
+    ///      at round MAX_ROUNDS hands off to the owner via awaitingOwnerTieBreak.
     function tallyVotes() external onlyOwner atStatus(WorkflowStatus.VotingSessionEnded) {
         if (awaitingOwnerTieBreak) revert TieBreakPendingOwnerResolution();
 
@@ -441,12 +441,12 @@ contract Voting {
         }
     }
 
-    /// @notice Laisse l'owner choisir le vainqueur final quand le tour MAX_ROUNDS est toujours
-    ///         à égalité.
-    /// @dev Appelable uniquement si awaitingOwnerTieBreak vaut true. _id doit vérifier
-    ///      voteCountsByRound[currentRound][_id] == winningCount, que tallyVotes a laissé intact.
-    ///      Retréci en uint128 à l'écriture, sûr par construction (voir winningProposalID).
-    /// @param _id L'id de proposition choisi par l'owner parmi les leaders à égalité.
+    /// @notice Lets the owner pick the final winner when round MAX_ROUNDS is still
+    ///         tied.
+    /// @dev Callable only if awaitingOwnerTieBreak is true. _id must satisfy
+    ///      voteCountsByRound[currentRound][_id] == winningCount, which tallyVotes left intact.
+    ///      Narrowed to uint128 on write, safe by construction (see winningProposalID).
+    /// @param _id Proposal id chosen by the owner among the tied leaders.
     function resolveTie(uint256 _id) external onlyOwner {
         if (!awaitingOwnerTieBreak) revert NoTieToResolve();
         if (_id >= proposalsArray.length) revert ProposalNotFound();
@@ -461,17 +461,17 @@ contract Voting {
 
     // ::::::::::::: INTERNAL ::::::::::::: //
 
-    /// @dev Transitionne workflowStatus et émet WorkflowStatusChange(ancien, nouveau).
-    /// @param to La nouvelle étape à écrire.
+    /// @dev Transitions workflowStatus and emits WorkflowStatusChange(previous, new).
+    /// @param to New step to write.
     function _changeStatus(WorkflowStatus to) internal {
         WorkflowStatus previous = workflowStatus;
         workflowStatus = to;
         emit WorkflowStatusChange(previous, to);
     }
 
-    /// @dev Vérifie qu'une proposition partageait le score de référence au tour donné, sans
-    ///      itérer proposalsArray (voir le natspec de tiedLeadersCount).
-    /// @return True si voteCountsByRound[round][_id] == refCount.
+    /// @dev Checks whether a proposal shared the reference score at the given round, without
+    ///      iterating proposalsArray (see tiedLeadersCount's natspec).
+    /// @return True if voteCountsByRound[round][_id] == refCount.
     function _isTiedLeader(uint8 round, uint256 _id, uint256 refCount) internal view returns (bool) {
         return voteCountsByRound[round][_id] == refCount;
     }
