@@ -25,7 +25,15 @@ contract VotingInvariantTest is StdInvariant, Test {
     }
     function afterInvariant() public view {
         require(handler.actions() > 0, "handler never called");
+    }
+    /// @dev Phase coverage is checked here: a random sequence cannot guarantee it.
+    function test_handlerReachesAllPhasesAndCountsBallots() public {
+        handler.step(3); // a stranger's proposal is rejected
+        handler.step(0); // full lifecycle, both voters pick GENESIS
         handler.assertObservedCoverage();
+        assertEq(handler.independentGenesisVotes(), 2);
+        assertEq(handler.vote().winningCount(), 2);
+        assertFalse(handler.tallyMismatch());
     }
 }
 

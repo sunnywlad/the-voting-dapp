@@ -36,6 +36,7 @@ contract VotingHandler {
     uint256 public roundOneVisits;
     uint256 public roundTwoVisits;
     uint256 public roundThreeVisits;
+    bool public tallyMismatch;
 
     function vmPrank(address actor) private {
         // Foundry cheatcodes are exposed at the canonical HEVM address by Hardhat's
@@ -48,6 +49,7 @@ contract VotingHandler {
         vote = Voting(new VotingFactory().createVoting("stateful-handler"));
         vote.addVoter(alice);
         vote.addVoter(bob);
+        modelRound = 1;
     }
 
     /// @dev action selects deterministic cases; caught reverts are counted as rejected
@@ -75,6 +77,8 @@ contract VotingHandler {
             if (uint8(vote.workflowStatus()) == 3) {
                 _vote(alice, false);
                 _vote(bob, false);
+                // Live tallies only exist inside this drive; a revert here would be swallowed.
+                try this.assertModel() {} catch { tallyMismatch = true; }
             }
             _recordPhases();
         }
@@ -177,6 +181,7 @@ contract VotingHandler {
     }
 
     function assertModel() external view {
+        require(!tallyMismatch, "tally mismatch during drive");
         if (vote.currentRound() > 1 || modelPendingTieBreak) return;
         uint256[2] memory expected;
         if (modelAliceId != type(uint256).max && (vote.currentRound() == 1 || modelAliceId == 0 || modelPreviousLeaders == 2)) expected[modelAliceId]++;
@@ -191,9 +196,9 @@ contract VotingHandler {
         uint256 expectedLeaders;
         if (modelGenesisExists != 0 && expected[0] == maxCount) expectedLeaders++;
         if (modelProposalExists != 0 && expected[1] == maxCount) expectedLeaders++;
-        if (maxCount == 0) expectedLeaders = (modelGenesisExists == 0 ? 0 : 1) + (modelProposalExists == 0 ? 0 : 1);
+        if (maxCount == 0) expectedLeaders = 0;
         require(vote.winningCount() == maxCount, "independent winning count");
-        require(vote.tiedLeadersCount() <= expectedLeaders, "independent tied leaders");
+        require(vote.tiedLeadersCount() == expectedLeaders, "independent tied leaders");
     }
 
     function assertObservedCoverage() external view {
