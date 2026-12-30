@@ -1,6 +1,6 @@
 # Notes de conception
 
-Pourquoi les contrats, l'interface et la méthode de travail sont faits ainsi. La présentation
+Pourquoi les contrats et l'interface sont faits ainsi. La présentation
 courte est dans le [README](../README.fr.md). Les prototypes d'animation sont dans
 [`design/`](../design).
 
@@ -8,7 +8,7 @@ courte est dans le [README](../README.fr.md). Les prototypes d'animation sont da
 
 1. [Présentation du projet](#partie-1-présentation-du-projet)
 2. [Sécurité et optimisation gas](#partie-2-sécurité-et-optimisation-gas)
-3. [Méthode de travail développeur et IA](#partie-3-méthode-de-travail-développeur-et-ia)
+3. [Construction et pièges rencontrés](#partie-3-construction-et-pièges-rencontrés)
 4. [Configuration](#configuration)
 
 ---
@@ -60,8 +60,8 @@ shadcn/ui.
 ### L'interface
 
 Direction personnelle : azur + turquoise sur fond blanc-bleuté, cartes sans fond ni
-contour, la lueur réservée aux scènes, le contre-pied des sites vibecodés au
-thème dark et au liquid glass. Peu d'information par défaut : l'information
+contour, la lueur réservée aux scènes, le contre-pied des thèmes sombres et du
+liquid glass. Peu d'information par défaut : l'information
 passe d'abord par le visuel. Minimalisme, couleurs calmes, animations
 lénifiantes. Inspiration : l'été (l'azur du ciel, la mer), l'information pure
 circulant par la blockchain sous forme de lumière. Les animations rappellent que la blockchain unit des utilisateurs isolés géographiquement : chaine d'électeurs, coeur du globe.
@@ -150,49 +150,12 @@ Chaque choix écrit et motivé dans la natspec (cohérente avec les commentaires
 
 ---
 
-## Partie 3. Méthode de travail développeur et IA
-
-Projet explicitement à construire avec l'IA
-
-Deux artefacts bruts du workflow accompagnent ce README, versés tels quels
-au repo : [`journal.md`](journal.md), le journal daté
-des décisions et des pièges ; et le
-[plan d'architecture initial](architecture.md),
-les neuf étapes rédigées avant la construction.
-
-### Un plan d'abord
-
-Document d'architecture Markdown rédigé en amont : la dApp en neuf étapes
-(connexion du portefeuille, garde de montage, rôle, écritures, listes
-reconstruites depuis les événements, matrice rôle × phase, déploiement).
-Construction dans cet ordre, backend puis frontend, un sous-agent par étape →
-le code avance contre une trame déjà comprise.
-
-### Le modèle d'orchestration
-
-```
-Discussion de conception (moi <-> IA)
-  |
-Modèle principal (Fable 5 / Opus 4.8) : n'écrit pas les gros morceaux de code,
-sauf correctifs courts
-  |
-  -> dispatch un sous-agent Sonnet 5, brief autonome (état vérifié,
-     livrable exact, pièges passés mot pour mot)
-  -> relit le diff, rejoue la vérification (tsc / hardhat compile)
-  -> si besoin, Claude in Chrome pour mesurer le rendu réel
-  |
-Vérification en replay localhost (moi), puis feu vert pour l'étape suivante
-```
-
-Plus de vingt dispatches : je pilote la conception, les agents exécutent.
-Contraintes standard du brief : vérification (`tsc` / `compile`) avant
-rapport ; API vérifiées contre les paquets installés, jamais de mémoire ; fichiers protégés listés. Rapport exigé :
-fichiers touchés, décisions prises, où chaque affirmation a été vérifiée.
-Nettoyage du contexte après chaque étape (/clear).
+## Partie 3. Construction et pièges rencontrés
 
 ### Les grandes étapes
 
-1. Les neuf étapes du plan, sur le `Voting.sol` de référence.
+1. La dApp en neuf étapes sur le `Voting.sol` de référence, de la connexion du
+   portefeuille au déploiement.
 2. Durcissement du contrat : DoS supprimé, départage multi-tours, erreurs
    personnalisées, natspec française.
 3. Extension factory : `Voting` clonable, `VotingFactory`, demandes
@@ -209,14 +172,12 @@ Nettoyage du contexte après chaque étape (/clear).
 Déploiement Sepolia + Vercel d'abord, travail visuel ensuite (direction en
 partie 1).
 
-- **Des artifacts pour trancher les animations** : chaîne d'électeurs et globe plasma nés d'un
-  croquis papier → prototype itéré dans un artifact claude.ai (une dizaine de
-  tours), curseurs intégrés pour figer les constantes de mouvement avant tout
-  portage.
-- **Claude in Chrome pour le rendu réel** : extension branchée sur ma vraie
-  session, MetaMask connecté → l'orchestrateur mesure lui-même le DOM et se
-  capture la page. Chaque écran réglé à l'œil, phase par phase.
-- **Mon revirement structurel : la grammaire de menu.** La pile de cartes
+- **Des prototypes pour trancher les animations** : chaîne d'électeurs et globe plasma nés d'un
+  croquis papier → [prototypes HTML](../design) repris une dizaine de fois,
+  curseurs intégrés pour figer les constantes de mouvement avant tout portage.
+- **Réglage sur le rendu réel** : application ouverte avec MetaMask connecté,
+  chaque écran réglé à l'œil, phase par phase.
+- **Un revirement structurel : la grammaire de menu.** La pile de cartes
   repliables grandissait à chaque phase → condamnée, remplacée par la barre
   horizontale + colonne à section unique : l'écran ne se réorganise plus,
   seul le contenu de la colonne change.
@@ -226,8 +187,7 @@ partie 1).
 Vérification volontaire en cours de route : l'application tient-elle les
 plafonds RPC sur `getLogs` ? Non : un seul `getLogs` de `deploymentBlock` à
 `latest` par hook → la dApp aurait cessé de lister les votes ~33 heures après
-le déploiement. Tout vérifié par curl contre les RPC réels, rien tiré de la
-mémoire du modèle :
+le déploiement. Tout vérifié par curl contre les RPC réels :
 
 - Plafond ≠ viem → politique de fournisseur, variable (thirdweb 10 000,
   publicnode 50 000).
@@ -266,9 +226,7 @@ Règle tenue tout du long : mesurer avant de théoriser.
   `onlyVoters` revert. Correctif : paramètre `account` ; côté visiteur, le
   revert EST le signal « pas électeur ».
 - **Deux copies de `@wagmi/core`** (peer dependency non bornée) → deux types
-  `Config` incompatibles dans le bundle. Correctif : `overrides` npm. Leçon
-  annexe : le correctif « échouait » parce que mes commandes ne s'exécutaient
-  pas en silence → vérifier qu'une commande a tourné avant de re-théoriser.
+  `Config` incompatibles dans le bundle. Correctif : `overrides` npm.
 - **Désinscrire un électeur sans redéployer** : `hardhat_setStorageAt` sur le
   slot du mapping → chaîne, adresse et nonces MetaMask intacts.
 - **Vercel refuse les espaces dans les chemins** serverless → projet extrait
@@ -284,13 +242,6 @@ Règle tenue tout du long : mesurer avant de théoriser.
   propositions synthétiques du globe d'accueil générées de façon déterministe.
 - **Reown `<appkit-button>` vit dans un Shadow DOM** : aucun CSS externe ne
   l'atteint → stylable uniquement via les `themeVariables` de `createAppKit`.
-
-### Limitations de mon environnement
-
-Machine 8 Go, WSL2 sans plafond mémoire → les installations lourdes lancées
-depuis un agent gelaient la VM, emportant la conversation en cours. Correctif :
-`.wslconfig` bornant WSL2 à 5 Go → plus aucun crash. Les installations lourdes
-tournent dans mon terminal, jamais dans un agent.
 
 ---
 

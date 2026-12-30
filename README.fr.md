@@ -54,7 +54,7 @@ Le navigateur voit l'adresse RPC. Prendre une clé en lecture seule, limitée à
 
 Contrats sur Sepolia, code source vérifié : [factory](https://sepolia.etherscan.io/address/0x38b06dFefFE69d064C602D028e00cDb5406b27f8#code), [scrutin](https://sepolia.etherscan.io/address/0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36#code).
 
-Les [notes de conception](docs/notes-de-conception.fr.md) expliquent les choix de sécurité, les économies de gaz, l'interface et le travail avec des agents IA. La [page des contrats](backend/README.md) couvre les tests et le déploiement.
+Les [notes de conception](docs/notes-de-conception.fr.md) expliquent les choix de sécurité, les économies de gaz, l'interface et les pièges rencontrés. La [page des contrats](backend/README.md) couvre les tests et le déploiement.
 
 ## État
 

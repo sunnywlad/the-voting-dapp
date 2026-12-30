@@ -29,13 +29,11 @@ Two choices are deliberate. A proposal has no length limit, because gas cost alr
 - `eth_getLogs` returns lowercase addresses, while decoded event arguments are checksummed. Every address used as a key goes through viem's `getAddress` first.
 - The home page loads recent blocks only and fetches older ones on demand.
 
-## Working with AI agents
+## Problems found while building
 
-The project was built with Claude Code, following a workflow designed for it:
+- **Votes that would have disappeared.** Each list first came from a single `getLogs` call, from the deployment block to the latest one. Past 10,000 blocks, the app would have stopped listing votes. Measuring the limits of live providers with `curl` showed the problem, and reading in slices solved it.
+- **Black nodes on the globe.** Lightning CSS removes CSS variables that no rule uses, and it does not see SVG attributes. The scene colours now live in a TypeScript module.
+- **Two copies of `@wagmi/core`.** An open peer dependency brought in two incompatible `Config` types. An npm `overrides` entry keeps a single one.
+- **Calls without a signer.** An `eth_call` with no account uses the zero address, so every getter reserved for voters reverts. The front end passes the account, and reads a revert as "not a voter".
 
-- **Plan first.** A nine-step [architecture document](architecture.md) came before any code.
-- **One agent per step.** A main model reviewed the work and gave each step to a sub-agent, with a written brief: current state, exact deliverable, known traps, protected files.
-- **Checks before reports.** No agent reported before `hardhat compile` or `tsc` passed. The main model ran the checks again on the diff, then each step was approved on a local replay.
-- **Measure before guessing.** RPC limits were measured with `curl` on live providers. This is how the 10,000-block limit and the silent empty results were found.
-
-The dated [journal](journal.md) is published as it was written, in French.
+The [French notes](notes-de-conception.fr.md) cover the interface and the other problems.

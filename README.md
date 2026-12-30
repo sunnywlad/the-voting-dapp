@@ -54,7 +54,7 @@ The browser sees the RPC URL. Use a read-only key and limit it to your own domai
 
 Contracts on Sepolia, with verified source code: [factory](https://sepolia.etherscan.io/address/0x38b06dFefFE69d064C602D028e00cDb5406b27f8#code), [ballot](https://sepolia.etherscan.io/address/0x06A7d26B7eB92982Db2f795A9A063B4ECCb32d36#code).
 
-The [design notes](docs/design-notes.md) explain the security choices, the gas savings and the work with AI agents. The [contracts page](backend/README.md) covers tests and deployment.
+The [design notes](docs/design-notes.md) explain the security choices, the gas savings and the problems found while building. The [contracts page](backend/README.md) covers tests and deployment.
 
 ## Status
 
