@@ -26,7 +26,7 @@ type VoterPanelProps = {
 /**
  * Panneau électeur : proposer une description. Voter se fait désormais
  * depuis ProposalList (Étape 7), en choisissant dans la liste des
- * propositions reconstruite depuis les events ProposalRegistered — Wladimir
+ * propositions reconstruite depuis les events ProposalRegistered — sunnywlad
  * ne voulait pas d'un id tapé à l'aveugle, donc plus de formulaire setVote
  * ici. addProposal revert hors phase ProposalsRegistrationStarted (status 1) :
  * le panneau ne s'affiche donc que là (cf. rapport Étape 8).

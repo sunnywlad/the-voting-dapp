@@ -1,6 +1,6 @@
 ---
 name: projet3-journal
-description: "Dated journal of Wladimir's decisions and approach on Alyra Projet 3, condensed 2026-07-16 for submission alongside the README."
+description: "Dated journal of sunnywlad's decisions and approach on Alyra Projet 3, condensed 2026-07-16 for submission alongside the README."
 metadata:
   node_type: memory
   type: project
@@ -17,7 +17,7 @@ append-only pour les entrées futures.
 - Cadrage : Projet 3 à construire AVEC l'IA, maîtrise d'agents de code
 - Modèle d'orchestration choisi : Fable 5/Opus 4.8 orchestre (n'écrit pas le code, sauf
   correctifs courts), un sous-agent Sonnet par étape, relecture du diff +
-  re-vérification (tsc / compile) par l'orchestrateur, feu vert de Wladimir
+  re-vérification (tsc / compile) par l'orchestrateur, feu vert de sunnywlad
   entre chaque étape.
 - Ordre de construction : les 9 étapes du document d'architecture rédigé en
   amont.
@@ -72,7 +72,7 @@ append-only pour les entrées futures.
 - Replay manuel complet vérifié sur le nœud local.
 - Arbitrages : message de demande on-chain (son revirement : optionnel, le
   demandeur paie) ; intitulé du vote on-chain mais event-only, jamais stocké.
-- Revue du contrat ligne à ligne par Wladimir, puis audit 4 axes commandé
+- Revue du contrat ligne à ligne par sunnywlad, puis audit 4 axes commandé
   (sécurité / gas / stockage / délégation au front).
 - Empaquetage du stockage : trio de tête sur un slot (1 SSTORE au lieu de 3),
   `initialize` en une écriture, bornes argumentées en natspec.

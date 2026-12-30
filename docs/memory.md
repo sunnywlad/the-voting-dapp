@@ -8,7 +8,7 @@ metadata:
 ---
 
 Course framing: Projet 3 is meant to be built WITH AI: the graded point is
-mastery of coding agents, not solo hand-coding. Wladimir frames it as « un
+mastery of coding agents, not solo hand-coding. sunnywlad frames it as « un
 exercice d'orchestration » ; delegated concepts are logged as to-review in
 [[solidity-syntax-seen]], never as learned. Don't default to teaching mode on
 this project.
@@ -97,7 +97,7 @@ CONSTRAINTS:
   reporting.
 - Do NOT run npm install/ci/build/dev and NO git commands. Report missing
   packages instead: 8 GB RAM machine, agent-run installs have frozen WSL2.
-  Heavy installs run in Wladimir's own terminal.
+  Heavy installs run in sunnywlad's own terminal.
 - Do NOT touch <protected files>.
 
 REPORT BACK: files touched, each design decision made and why, where each
