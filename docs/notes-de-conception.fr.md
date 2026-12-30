@@ -154,10 +154,8 @@ Chaque choix écrit et motivé dans la natspec (cohérente avec les commentaires
 
 Projet explicitement à construire avec l'IA
 
-Trois artefacts bruts du workflow accompagnent ce README, versés tels quels
-au repo : [`memory.md`](memory.md), la mémoire persistante de
-l'orchestrateur sur le projet (état courant, conventions verrouillées,
-template de dispatch) ; [`journal.md`](journal.md), le journal daté
+Deux artefacts bruts du workflow accompagnent ce README, versés tels quels
+au repo : [`journal.md`](journal.md), le journal daté
 des décisions et des pièges ; et le
 [plan d'architecture initial](architecture.md),
 les neuf étapes rédigées avant la construction.

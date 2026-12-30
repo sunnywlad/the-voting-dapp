@@ -38,4 +38,4 @@ The project was built with Claude Code, following a workflow designed for it:
 - **Checks before reports.** No agent reported before `hardhat compile` or `tsc` passed. The main model ran the checks again on the diff, then each step was approved on a local replay.
 - **Measure before guessing.** RPC limits were measured with `curl` on live providers. This is how the 10,000-block limit and the silent empty results were found.
 
-The dated [journal](journal.md) and the agent's [project memory](memory.md) are published as they were written, in French.
+The dated [journal](journal.md) is published as it was written, in French.
