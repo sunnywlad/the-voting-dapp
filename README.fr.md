@@ -64,6 +64,6 @@ Les [notes de conception](docs/notes-de-conception.fr.md) expliquent les choix d
 
 ## Crédits et licence
 
-Construit par Wladimir Blaise pendant le parcours développeur blockchain d'Alyra. `voting.sol` est une version durcie du contrat de référence du cours.
+Construit par sunnywlad pendant le parcours développeur blockchain d'Alyra. `voting.sol` est une version durcie du contrat de référence du cours.
 
 MIT, comme l'indique l'en-tête de chaque contrat.

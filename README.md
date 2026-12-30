@@ -64,6 +64,6 @@ The [design notes](docs/design-notes.md) explain the security choices, the gas s
 
 ## Credits and licence
 
-Built by Wladimir Blaise during the Alyra blockchain developer course. `voting.sol` is a hardened version of the course's reference contract.
+Built by sunnywlad during the Alyra blockchain developer course. `voting.sol` is a hardened version of the course's reference contract.
 
 MIT, as stated in the header of each contract.
